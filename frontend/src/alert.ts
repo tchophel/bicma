@@ -2,9 +2,13 @@ import Swal from "sweetalert2";
 
 type Kind = "error" | "warning" | "info" | "success";
 
-/** A centred SweetAlert2 pop-up for messages the user must read (for example why a Bhutan NDI sign-in was refused). */
+/** A centred SweetAlert2 auto-close pop-up for messages the user must read (for example why a Bhutan NDI sign-in was refused). */
 export function showAlert(kind: Kind, title: string, text: string) {
-  return Swal.fire({ icon: kind, title, text, confirmButtonText: "OK", confirmButtonColor: "#e8590c", allowOutsideClick: true });
+  // Auto-close alert: closes itself after a few seconds (a progress bar shows the time left; hovering pauses it).
+  return Swal.fire({
+    icon: kind, title, text, timer: 6000, timerProgressBar: true, showConfirmButton: false, allowOutsideClick: true,
+    didOpen: (el) => { el.addEventListener("mouseenter", Swal.stopTimer); el.addEventListener("mouseleave", Swal.resumeTimer); },
+  });
 }
 
 /** The pop-up for a finished-but-refused NDI sign-in: no account, details that do not match, declined or expired. */
