@@ -179,7 +179,7 @@ NDI = {
     "SCHEMA_NAME": (os.environ.get("NDI_SCHEMA_NAME") or "Employee ID"),  # exact schema name of the credential holding the attributes below
     "LOGIN_ATTRIBUTES": ["EID", "Date of Birth", "Date of Appointment"],
     # Where the wallet sends the user back after they share the proof (same-device sign-in). Blank turns it off.
-    "REDIRECT_URI": (os.environ.get("NDI_REDIRECT_URI") or (FRONTEND_URL.rstrip("/") + "/staff/login/ndi" if not FRONTEND_URL.startswith("http://localhost") else "")),
+    "REDIRECT_URI": (os.environ.get("NDI_REDIRECT_URI") or (FRONTEND_URL.rstrip("/") + "/ndi/return" if not FRONTEND_URL.startswith("http://localhost") else "")),
     "PROOF_TTL_SECONDS": int((os.environ.get("NDI_PROOF_TTL_SECONDS") or "300")),
     # 1 = the Date of Birth and Date of Appointment in the wallet must match the ones on the account (when the account has them)
     "REQUIRE_DATES": (os.environ.get("NDI_REQUIRE_DATES") or "1") == "1",

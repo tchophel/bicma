@@ -292,3 +292,8 @@
 @keyframes ref-pop { 0% { transform: scale(.85); } 100% { transform: scale(1); } }
 @keyframes ref-check { 0% { transform: rotate(-40deg) scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ref-ticket-full b.ref-copied, .ref-ticket-full button.is-copied, .ref-ticket-full button.is-copied svg { animation: none; } }
+
+/* Centre the "Let's get started / What is your complaint about?" block above the Start complaint button */
+.submit-page .category-summary-copy { text-align: center; }
+.submit-page .category-summary-copy h2 { margin-inline: auto; }
+.submit-page .category-summary-intro { text-align: center; }

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../../api";
 import { useAuth } from "../../auth";
 import { Loader } from "../../components/Loader";
+import { ndiAlert } from "../../alert";
 import type { User } from "../../types";
 
 interface Poll { status: "pending" | "verified" | "failed" | "expired" | "no_account" | "mismatch"; detail?: string; user?: User }
@@ -22,7 +23,7 @@ export function NdiReturn() {
         const r = await api<Poll>("/auth/ndi/status/");
         if (!alive) return;
         if (r.status === "verified" && r.user) { sessionStorage.removeItem("ndi-pending"); await acceptUser(r.user); navigate("/staff", { replace: true }); return; }
-        if (r.status !== "pending") { sessionStorage.removeItem("ndi-pending"); setMessage(r.detail ?? "Sign-in did not complete."); return; }
+        if (r.status !== "pending") { sessionStorage.removeItem("ndi-pending"); setMessage(r.detail ?? "Sign-in did not complete."); void ndiAlert(r.status, r.detail); return; }
       } catch (x) { if (alive) setMessage((x as ApiError).message || "Sign-in did not complete."); return; }
       if (Date.now() > until) { setMessage("This sign-in request has expired."); return; }
       window.setTimeout(poll, 1500);

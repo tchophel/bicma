@@ -53,6 +53,7 @@ export default function App() {
             <Route path="track" element={<Track />} />
             <Route path="help" element={<Navigate to="/staff/help" replace />} />
             <Route path="staff" element={<Login />} />
+            <Route path="ndi/return" element={<NdiReturn />} />
             <Route path="staff/login/ndi" element={<NdiReturn />} />
             <Route path="staff/login/google" element={<GoogleCallback />} />
             <Route path="staff/forgot-password" element={<PasswordRecovery key="request" />} />

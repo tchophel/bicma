@@ -106,6 +106,11 @@ def create_proof_request(proof_name="Sign in to BICMA CMS"):
     resp = post(authenticate())
     if resp.status_code in (401, 403):  # token went stale: refresh once
         resp = post(authenticate(force=True))
+    if resp.status_code == 400 and "redirectUri" in payload:
+        # NDI has not registered this return address for the organisation (yet): sign in with the QR code / NATS result instead
+        log.warning("NDI refused redirectUri %s (%s); retrying without it", payload["redirectUri"], resp.text[:200])
+        payload.pop("redirectUri")
+        resp = post(authenticate())
     if resp.status_code not in (200, 201):
         raise NDIError(f"NDI proof request failed ({resp.status_code})")
     data = (resp.json() or {}).get("data") or {}

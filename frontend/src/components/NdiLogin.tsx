@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
 import type { User } from "../types";
 import { Loader } from "./Loader";
+import { ndiAlert } from "../alert";
 import "../styles/NdiLogin.css";
 
 interface Start { threadId: string; deepLinkURL: string; qr: string; expiresIn: number; resumed?: boolean }
@@ -58,10 +59,10 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
       try {
         const r = await api<Poll>(`/auth/ndi/status/?threadId=${encodeURIComponent(start.threadId)}`);
         if (r.status === "verified" && r.user) { stop(); sessionStorage.removeItem(PENDING); setOpen(false); await acceptUser(r.user); return; }
-        if (r.status !== "pending") { sessionStorage.removeItem(PENDING); setMessage(r.detail ?? "Sign-in did not complete."); return; }
+        if (r.status !== "pending") { sessionStorage.removeItem(PENDING); stop(); setOpen(false); void ndiAlert(r.status, r.detail); return; }
       } catch (x) { sessionStorage.removeItem(PENDING); setMessage((x as ApiError).message); return; }
       finally { running = false; }
-      if (Date.now() > until) { sessionStorage.removeItem(PENDING); setMessage("This sign-in request has expired."); return; }
+      if (Date.now() > until) { sessionStorage.removeItem(PENDING); stop(); setOpen(false); void ndiAlert("expired", "This sign-in request has expired. Start again."); return; }
       timer.current = window.setTimeout(poll, 2000);
     };
     pollNow.current = poll;

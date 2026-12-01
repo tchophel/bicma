@@ -8,6 +8,7 @@ If NATS cannot be reached the listener stays dormant and logs; sign-in then simp
 import asyncio
 import base64
 import json
+import os
 import logging
 import threading
 
@@ -20,7 +21,10 @@ logger = logging.getLogger("ndi.nats")
 def _server_url():
     n = settings.NDI
     host = n["NATS_HOST"].replace("https://", "").replace("http://", "").rstrip("/")
-    return f"tls://{host}:{n['NATS_PORT']}"
+    # The NDI NATS server answers in plain NATS on this port (authenticated with the NKey seed); "tls://" fails with
+    # "secure connection not available". Set NDI_NATS_TLS=1 if NDI ever turns TLS on.
+    scheme = "tls" if os.environ.get("NDI_NATS_TLS") == "1" else "nats"
+    return f"{scheme}://{host}:{n['NATS_PORT']}"
 
 
 def _decode(raw):
