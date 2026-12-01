@@ -9,7 +9,8 @@ router.register("subcategories", views.SubcategoryAdminViewSet, basename="admin-
 router.register("dzongkhags", views.DzongkhagAdminViewSet, basename="admin-dzongkhag")
 for _route, _vs in (("provider-types", views.ProviderTypeAdminViewSet), ("providers", views.ProviderAdminViewSet),
                     ("priorities", views.PriorityAdminViewSet), ("outcomes", views.OutcomeAdminViewSet),
-                    ("closure-reasons", views.ClosureReasonAdminViewSet)):
+                    ("closure-reasons", views.ClosureReasonAdminViewSet), ("gewogs", views.GewogAdminViewSet), ("channels", views.ReceivingChannelAdminViewSet),
+                    ("languages", views.ContentLanguageAdminViewSet)):
     router.register(_route, _vs, basename=f"admin-{_route}")
 router.register("form-questions", views.FormQuestionAdminViewSet, basename="admin-form-question")
 router.register("audit-logs", views.AuditLogViewSet, basename="admin-audit")

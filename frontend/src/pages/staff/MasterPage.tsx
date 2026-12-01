@@ -18,13 +18,17 @@ export interface FieldDef {
 }
 type Row = { id: string; is_active: boolean } & Record<string, unknown>;
 
+const PAGE_SIZE = 15;  // records per page, then Previous / Next
+
 /** One generic admin screen for the simple master lists (BRD 5.1): add, edit with a reason, activate/deactivate. */
 export function MasterPage({ title, subtitle, icon, path, fields }: { title: string; subtitle: string; icon: IconName; path: string; fields: FieldDef[] }) {
   const toast = useToast();
   const ask = useConfirm();
   const [q, setQ] = useState("");
-  const { data, err, loading, reload } = useList<Page<Row>>(`/admin/${path}/?page_size=200${q ? `&search=${encodeURIComponent(q)}` : ""}`);
   const [status, setStatus] = useState<"" | "active" | "inactive">("");
+  const [page, setPage] = useState(1);
+  const { data, err, loading, reload } = useList<Page<Row>>(`/admin/${path}/?page_size=${PAGE_SIZE}&page=${page}${q ? `&search=${encodeURIComponent(q)}` : ""}${status ? `&status=${status}` : ""}`);
+  const pages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1;
   const blank = Object.fromEntries(fields.map((f) => [f.key, ""]));
   const [form, setForm] = useState<Record<string, string>>(blank);
   const [editing, setEditing] = useState<string | null>(null);
@@ -59,7 +63,7 @@ export function MasterPage({ title, subtitle, icon, path, fields }: { title: str
     setForm(Object.fromEntries(fields.map((f) => [f.key, Array.isArray(r[f.key]) ? (r[f.key] as string[]).join(",") : String(r[f.key] ?? "")])));
     setMsg(null); setOpen(true);
   }
-  const rows = (data?.results ?? []).filter((r) => !status || (status === "active") === r.is_active);
+  const rows = data?.results ?? [];
   return (
     <div className="users-page master-page">
       <PageHeader icon={icon} title={title} subtitle={subtitle}>
@@ -69,8 +73,8 @@ export function MasterPage({ title, subtitle, icon, path, fields }: { title: str
       {msg && <p className="error" role="alert">{msg.message}</p>}
       <section className="card">
         <div className="filter-bar" style={{ gridTemplateColumns: "2fr 1fr", padding: 0, boxShadow: "none", border: 0 }}>
-          <label><span>Search</span><div className="search-wrap"><Icon name="search" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name" /></div></label>
-          <label><span>Status</span><select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+          <label><span>Search</span><div className="search-wrap"><Icon name="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Name" /></div></label>
+          <label><span>Status</span><select value={status} onChange={(e) => { setStatus(e.target.value as typeof status); setPage(1); }}><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         </div>
         <div className="table-wrap"><table>
           <thead><tr>{fields.filter((f) => f.type !== "textarea").map((f) => <th key={f.key}>{f.label}</th>)}<th>Status</th><th>Actions</th></tr></thead>
@@ -92,6 +96,16 @@ export function MasterPage({ title, subtitle, icon, path, fields }: { title: str
         </table>
         {!loading && rows.length === 0 && <EmptyState icon="search">No records.</EmptyState>}
         </div>
+        {data && data.count > PAGE_SIZE && (
+          <div className="pager" style={{ padding: "12px 0" }}>
+            <span>{data.count} records</span>
+            <div className="pager-buttons">
+              <span className="complaints-page-number">Page {page} of {pages}</span>
+              <button type="button" className="btn secondary" disabled={!data.previous || loading} onClick={() => setPage(page - 1)}><Icon name="left" size={16} />Previous</button>
+              <button type="button" className="btn secondary" disabled={!data.next || loading} onClick={() => setPage(page + 1)}>Next<Icon name="right" size={16} /></button>
+            </div>
+          </div>
+        )}
         <p className="muted">Records in use are deactivated, never deleted, so historical complaints stay intact.</p>
       </section>
       <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit record" : "Add record"} icon={editing ? "edit" : "plus"} busy={busy}>
@@ -133,6 +147,19 @@ export function Providers() {
   const types = useList<Page<{ id: string; name: string }>>("/admin/provider-types/?page_size=200");
   return <MasterPage title="Service providers / licensees" subtitle="Providers a complaint can name. The contact email receives the stakeholder notice after initial review." icon="users" path="providers"
     fields={[{ key: "name", label: "Name", required: true }, { key: "provider_type", label: "Type", type: "select", options: opts(types.data?.results) }, { key: "licence_number", label: "Licence number" }, { key: "contact_email", label: "Contact email", type: "email" }]} />;
+}
+export function Channels() {
+  return <MasterPage title="Channels" subtitle="The ways a complaint can reach BICMA, offered to officers when they register one. Switch one off instead of deleting it." icon="inbox" path="channels"
+    fields={[{ key: "name", label: "Channel", required: true, hint: "For example: Email, Telephone, Physical letter." }]} />;
+}
+export function Languages() {
+  return <MasterPage title="Languages" subtitle="The choices for “Language of the content” on media content complaints. Switch one off instead of deleting it." icon="complaint" path="languages"
+    fields={[{ key: "name", label: "Language", required: true, hint: "For example: Dzongkha, English." }]} />;
+}
+export function Gewogs() {
+  const dz = useList<Page<{ id: string; name: string }>>("/admin/dzongkhags/?page_size=200");
+  return <MasterPage title="Gewogs" subtitle="The Gewogs a complainant can choose after their Dzongkhag. Switch one off instead of deleting it." icon="map" path="gewogs"
+    fields={[{ key: "name", label: "Gewog", required: true }, { key: "dzongkhag", label: "Dzongkhag", type: "select", required: true, options: opts(dz.data?.results) }]} />;
 }
 export function Roles() {
   return <MasterPage title="Roles" subtitle="Roles you can give to users. A new role is built on one of the four built-in behaviours, which decide what data it can see; set what it may do on Roles & permissions." icon="lock" path="roles"

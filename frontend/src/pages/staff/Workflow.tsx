@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api";
 import { Icon } from "../../components/Icon";
 import { useToast } from "../../components/Toast";
@@ -69,8 +69,77 @@ function FlowDiagram({ steps }: { steps: Step[] }) {
     </g>
   );
   const yT = y("triage"), yO = y("officer"), yClose = y("close"), yS = y("sup"), yEnd = y("closed");
+  // ---- a little person walks a complaint through the chart, on the main path and on the side paths, saying what happens at each stop ----
+  type Spot = { x: number; y: number; w: number; h: number; title: string };
+  const mainSpot = (id: string): Spot => { const n = nodes.find((m) => m.id === id)!; return { x: X - 4, y: y(id) - 4, w: W + 8, h: H + 8, title: n.title }; };
+  const sideSpots: Record<string, Spot> = {
+    refer: { x: SX - 4, y: yT - 8, w: SW + 8, h: 44, title: "Another division" },
+    mandate: { x: SX - 4, y: yT + 32, w: SW + 8, h: 38, title: "Closed: not in mandate" },
+    needs: { x: SX - 4, y: yO - 8, w: SW + 8, h: 44, title: "Awaiting information" },
+    back: { x: SX - 4, y: yS + 3, w: SW + 8, h: 44, title: "Returned by supervisor" },
+    reopen: { x: SX - 4, y: yEnd + 3, w: SW + 8, h: 44, title: "Reopened" },
+  };
+  const spot = (id: string): Spot => sideSpots[id] ?? mainSpot(id);
+  const story: Record<string, string> = {
+    recv: "A complaint arrives, from the portal or typed in by staff. It gets its reference number.",
+    auto: "The system hands it straight to the Investigating Officer with the fewest open cases.",
+    triage: "The Division Head confirms the category and priority, and can pick or change the officer.",
+    officer: "The Investigating Officer looks into the case: Assigned, then Under review.",
+    found: "The officer submits the findings and proposes the outcome.",
+    sup: "The Supervisor reviews the findings.",
+    close: "The Division Head approves the outcome and closes the case.",
+    closed: "The complainant can see the outcome when tracking the complaint.",
+    refer: "The complaint belongs to another division. It is referred there and triaged by that division's Head.",
+    mandate: "BICMA is not responsible for this complaint. It is closed as outside the mandate, with the reason recorded.",
+    needs: "The officer needs more from the complainant. The case waits as Awaiting information.",
+    back: "The Supervisor does not accept the findings. The Division Head sends the case back to the officer.",
+    reopen: "The complainant or staff asks to reopen it. The case goes back to Under review.",
+  };
+  type Stop = { id: string; msg?: string };
+  const head: Stop[] = nodes.filter((n) => ["recv", "auto", "triage", "officer"].includes(n.id)).map((n) => ({ id: n.id }));
+  const tail = (from: "found" | "close"): Stop[] => [{ id: "found" }, ...(sup ? [{ id: "sup" }] : []), { id: "close" }, { id: "closed" }].slice(from === "found" ? 0 : 2);
+  const scenarios: { key: string; label: string; stops: Stop[] }[] = [
+    { key: "normal", label: "A normal complaint", stops: nodes.map((n) => ({ id: n.id })) },
+    { key: "info", label: "The officer needs information", stops: [...head, { id: "needs" }, { id: "officer", msg: "The complainant replied. The case is back on and Under review again." }, ...tail("found")] },
+    ...(triage ? [{ key: "refer", label: "Referred to another division", stops: [...head.filter((h) => h.id !== "officer"), { id: "refer" }] },
+                  { key: "mandate", label: "Outside the mandate", stops: [...head.filter((h) => h.id !== "officer"), { id: "mandate" }] }] : []),
+    ...(sup ? [{ key: "supback", label: "Supervisor does not accept", stops: [...head, { id: "found" }, { id: "sup" }, { id: "back" }, { id: "officer", msg: "The officer looks at the case again and corrects the findings." }, { id: "found", msg: "The officer submits the corrected findings." }, { id: "sup", msg: "The Supervisor reviews again and accepts." }, { id: "close" }, { id: "closed" }] }] : []),
+    { key: "reject", label: "Division Head sends it back", stops: [...head, { id: "found" }, ...(sup ? [{ id: "sup" }] : []), { id: "close", msg: "The Division Head does not approve the outcome and sends it back to the officer." }, { id: "officer", msg: "The officer works on the case again (Under review)." }, ...tail("found")] },
+    { key: "reopen", label: "A closed case is reopened", stops: [...nodes.map((n) => ({ id: n.id })), { id: "reopen" }, { id: "officer", msg: "It is Under review again, with the same officer or a new one." }] },
+  ];
+  const reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [scn, setScn] = useState("normal");
+  const stops = (scenarios.find((c) => c.key === scn) ?? scenarios[0]).stops;
+  const [at, setAt] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const [playing, setPlaying] = useState(!reduced);
+  const last = stops.length - 1;
+  const sig = `${scn}|${nodes.map((n) => n.id).join(",")}`;
+  useEffect(() => { setAt(0); setMoving(false); setPlaying(!reduced); }, [sig]);  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!playing) return;
+    if (at >= last) { const t = setTimeout(() => setPlaying(false), 2200); return () => clearTimeout(t); }
+    const t = setTimeout(() => { setMoving(true); setAt((a) => a + 1); }, at === 0 ? 1500 : 2800);
+    return () => clearTimeout(t);
+  }, [playing, at, last]);
+  useEffect(() => { if (!moving) return; const t = setTimeout(() => setMoving(false), 1300); return () => clearTimeout(t); }, [moving, at]);
+  const stop = stops[Math.min(at, last)];
+  const sp = spot(stop.id);
+  const px = sideSpots[stop.id] ? SX + SW + 26 : X - 34, py = sp.y + sp.h / 2 + 4;
+  const tr = moving ? "1.3s ease-in-out" : "none";
+  const lastX = useRef(px), face = useRef(1);   // the mascot faces the way he walks
+  if (px !== lastX.current) { face.current = px < lastX.current ? -1 : 1; lastX.current = px; }
   return (
-    <svg viewBox={`0 0 640 ${total}`} width="100%" role="img" aria-label="Flow chart of how a complaint moves from received to closed" style={{ maxWidth: 680 }}>
+    <div className="wf-walk">
+    <div className="wf-top">
+      <div className="wf-controls">
+        <label className="wf-pick"><span>Walk through</span><select value={scn} onChange={(e) => setScn(e.target.value)}>{scenarios.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></label>
+        <button type="button" className="btn secondary" onClick={() => { if (playing) setPlaying(false); else { if (at >= last) { setMoving(false); setAt(0); } setPlaying(true); } }}><Icon name={playing ? "refresh" : "right"} size={16} />{playing ? "Pause" : at >= last ? "Walk again" : "Walk"}</button>
+        <button type="button" className="btn secondary" disabled={at >= last} onClick={() => { setPlaying(false); setMoving(true); setAt((a) => Math.min(a + 1, last)); }}>Next step</button>
+      </div>
+      <p className="wf-caption" role="status" aria-live="polite"><span className="wf-count">Step {Math.min(at, last) + 1} of {stops.length}</span><strong>{sp.title}</strong> {stop.msg ?? story[stop.id]}</p>
+    </div>
+    <svg viewBox={`0 0 690 ${total}`} width="100%" role="img" aria-label="Flow chart of how a complaint moves from received to closed" style={{ maxWidth: 720 }}>
       <defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#5b6475" /></marker></defs>
       {nodes.map((n, i) => box(X, 10 + i * (H + GAP), W, H, n.title, n.sub, n.tone))}
       {nodes.slice(0, -1).map((_, i) => line(`M${CX},${10 + i * (H + GAP) + H} V${10 + (i + 1) * (H + GAP)}`))}
@@ -85,7 +154,13 @@ function FlowDiagram({ steps }: { steps: Step[] }) {
       {line(`M${X},${yClose + 25} H88 V${yO + 38} H${X}`, { x: 84, y: yClose - 6, t: "rejected", anchor: "end" }, true)}
       {line(`M${X + W},${yEnd + 25} H${SX}`, { x: X + W + 6, y: yEnd + 19, t: "reopen", anchor: "start" }, true)}
       {box(SX, yEnd + 7, SW, 36, "Reopened", "Back to Under review", "side", true)}
+      <rect className="wf-here" rx={11} fill="none" stroke="#f58220" strokeWidth={3} style={{ x: sp.x, y: sp.y, width: sp.w, height: sp.h, transition: moving ? "x 1.3s ease-in-out, y 1.3s ease-in-out, width 1.3s, height 1.3s" : "none" }} />
+      <g className={`wf-person${moving ? " walking" : ""}`} style={{ transform: `translate(${px}px, ${py}px)`, transition: moving ? `transform ${tr}` : "none" }} aria-hidden="true">
+        <ellipse cx="0" cy="25" rx="14" ry="3" fill="#000" opacity=".15" />
+        <image href={moving ? "/mascot-walk.webp" : "/mascot-stand.png"} x={-26} y={-60} width={52} height={86} preserveAspectRatio="xMidYMax meet" style={{ transform: `scaleX(${face.current})`, transformBox: "fill-box", transformOrigin: "center" }} />
+      </g>
     </svg>
+    </div>
   );
 }
 

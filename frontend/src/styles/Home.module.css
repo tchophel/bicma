@@ -89,22 +89,29 @@
 }
 
 /* Complaints at a glance: lives inside the Track card */
-.glance { margin-top: 22px; padding-top: 20px; border-top: 1px solid #f0e2d4; }
-.glanceHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-.glanceHead h3 { margin: 2px 0 0; font-size: 1.05rem; color: #2d1e13; }
-.glance .kicker { font-size: .7rem; margin: 0; }
+.glance { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f0e2d4; }
+.glanceHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.glanceHead h3 { margin: 1px 0 0; font-size: .9rem; color: #2d1e13; }
+.glance .kicker { font-size: .62rem; margin: 0; }
 .rate { flex-shrink: 0; padding: 5px 12px; border-radius: 999px; background: #e7f6ee; color: #14633a; font-weight: 600; font-size: .82rem; white-space: nowrap; }
 .rate b { font-size: .98rem; }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.stat { padding: 12px 10px; border-radius: 14px; border: 1px solid transparent; text-align: center; }
-.stat strong { display: block; font-size: 1.7rem; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.stat span { display: block; margin-top: 4px; font-weight: 600; font-size: .78rem; }
+.stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.stat { padding: 6px 6px; border-radius: 10px; border: 1px solid transparent; text-align: center; }
+.stat strong { display: block; font-size: 1rem; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stat span { display: block; margin-top: 2px; font-weight: 600; font-size: .68rem; line-height: 1.25; }
 .tTotal { background: #fff3e6; border-color: #f6dcc1; color: #7a3b0c; }
 .tDone { background: #e9f7ef; border-color: #c4e8d3; color: #14633a; }
 .tWait { background: #fff9db; border-color: #f3e59a; color: #6b5200; }
 .bar { height: 8px; border-radius: 6px; background: #f3e6da; overflow: hidden; margin-top: 14px; }
 .bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #2f9e5f, #6bc58f); transition: width 1s ease; }
-.note { margin: 10px 0 0; font-size: .8rem; color: var(--c-muted); }
+.note { margin: 6px 0 0; font-size: .7rem; color: var(--c-muted); }
+/* The virus-scan line: red, with a pulsing dot and a light sweep so it catches the eye */
+.glance .note { position: relative; display: flex; align-items: center; gap: 7px; font-weight: 700; color: #c4261d; overflow: hidden; border-radius: 6px; padding: 3px 4px; }
+.glance .note::before { content: ""; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: #c4261d; animation: scanPulse 1.4s ease-out infinite; }
+.glance .note::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 70%) 50%, transparent 70%); transform: translateX(-100%); animation: scanSweep 2.6s ease-in-out infinite; pointer-events: none; }
+@keyframes scanPulse { 0% { box-shadow: 0 0 0 0 rgb(196 38 29 / 55%); } 70%, 100% { box-shadow: 0 0 0 8px rgb(196 38 29 / 0%); } }
+@keyframes scanSweep { 0%, 35% { transform: translateX(-100%); } 75%, 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .glance .note::before, .glance .note::after { animation: none; } }
 
 /* Before you start (same checklist as the Submit page) */
 .ready { margin: 28px 0 0; padding: 26px 30px; background: linear-gradient(170deg, #fff8ee, #fff 50%); border: 1px solid #f3e6da; border-radius: 22px; box-shadow: 0 10px 30px rgba(120,60,20,.09); }

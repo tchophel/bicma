@@ -26,7 +26,7 @@ spec:
           ports: [{ containerPort: 5432 }]
           volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
           readinessProbe: { exec: { command: [pg_isready, -U, cms, -d, cms] }, periodSeconds: 5 }
-          resources: { requests: { cpu: 50m, memory: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+          resources: { requests: { cpu: 50m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
       volumes: [{ name: data, persistentVolumeClaim: { claimName: cms-db-data } }]
 ---
 apiVersion: v1

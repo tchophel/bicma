@@ -1,16 +1,19 @@
-import { MapPicker, inBhutan } from "./MapPicker";
+import { MapPicker } from "./MapPicker";
 import { CategoryPicker } from "./CategoryPicker";
 import { YesNoBoxes } from "./YesNoBoxes";
 import { ScanBadge, useFileScan } from "./FileScan";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { Loader } from "./Loader";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../api";
 import { SimilarNotice, type SimilarInfo } from "./SimilarNotice";
 import type { FormDoc, FormField, FormWhen, Meta } from "../types";
 import { Field, humanKb } from "./ui";
+import { LocationFields } from "./LocationFields";
+import { inGewog, loadGewogShapes } from "../data/gewogShapes";
 import "../styles/ComplaintForm.css";
+import { focusOnMount } from "./focus";
 
 export interface FormResult extends Partial<SimilarInfo> { reference: string; id?: string; draft?: boolean }
 
@@ -25,7 +28,7 @@ const NATURES = ["Defamation", "Inaccurate or misleading report", "Invasion of p
 const OTHER = "__other__";
 const empty: Values = {
   channel: "phone", date_received: new Date().toISOString().slice(0, 10),
-  complainant_type: "individual", complainant_name: "", cid: "", phone: "", email: "", confidential: false, dzongkhag: "", area_type: "",
+  complainant_type: "individual", complainant_name: "", cid: "", phone: "", email: "", confidential: false, dzongkhag: "", gewog: "", location_detail: "", issue_dzongkhag: "", issue_gewog: "", issue_location_detail: "", area_type: "",
   preferred_contact: "email", on_behalf: false, affected_name: "", affected_relationship: "", affected_contact: "",
   category: "", subcategory: "", subject: "", description: "", incident_date: "", incident_time: "",
   provider_type: "", provider: "", platform: "", already_complained: false, provider_reference: "", medium_of_publication: "",
@@ -38,7 +41,7 @@ const isMediaCat = (id: string) => mediaIds.has(id);
 const NULLABLE = ["subcategory", "category", "provider", "provider_type", "dzongkhag", "incident_date", "incident_time", "date_received", "publication_date"];
 
 /** Used by the public portal (offline=false) and by officials registering offline complaints (offline=true). */
-export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (r: FormResult) => void }) {
+export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; onDone: (r: FormResult) => void; guide?: ReactNode }) {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [v, setV] = useState<Values>(empty);
   const [geoMsg, setGeoMsg] = useState("");
@@ -106,6 +109,7 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
   const cat = meta?.categories.find((c) => c.id === v.category);
   const spec = cat?.form ?? null;
   const division = meta?.divisions.find((d) => d.id === cat?.default_division);
+  const issueGewogName = meta?.gewogs?.find((g) => g.id === v.issue_gewog)?.name ?? "";  // the map shows only this Gewog
   // Before submitting: how many people recently reported the same issue (same category and provider or platform). A number only.
   const [similar, setSimilar] = useState<SimilarInfo | null>(null);
   const detailProvider = spec?.fields.find((fd) => fd.type === "provider" && typeof det[fd.key] === "string" && det[fd.key])?.key;
@@ -318,10 +322,11 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
         <div className="category-summary-copy">
           <span className="form-section-step">LET’S GET STARTED</span>
           <h2>{cat ? cat.name : "What is your complaint about?"}</h2>
-          <p>{cat ? `${division?.name ?? "Division decided in triage"}` : "Choose the category that best describes your complaint to begin."}</p>
+          <p>{cat ? (offline ? `${division?.name ?? "Division decided in triage"}` : "Your complaint will be sent to the right BICMA team.") : "Choose the category that best describes your complaint to begin."}</p>
         </div>
         <p className="category-summary-intro">Share what happened and the outcome you’d like. We’ll guide you through the details.</p>
         <ol className="category-summary-journey" aria-label="Complaint submission steps"><li><span>1</span>Choose a category</li><li><span>2</span>Add your details</li><li><span>3</span>Review &amp; submit</li></ol>
+        {guide}
         <div className="category-summary-actions">
           <button type="button" className="btn" onClick={() => setOpen(true)}><Icon name={cat ? "edit" : "complaint"} />{cat ? "Continue your complaint" : "Start complaint"}<Icon name="right" size={18} /></button>
         </div>
@@ -334,14 +339,19 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
       </nav>
       <section className="form-section complaint-category-section" aria-labelledby="form-a-heading">
         <div className="complaint-section-heading"><span className="form-section-icon"><Icon name="category" size={22} /></span><div><span className="form-section-step">SECTION 01</span><h2 id="form-a-heading">Choose a category</h2></div></div>
-        <p className="muted">{t("Choose the category that best fits. It decides which BICMA division handles your complaint and which form you fill in.", "Choose the category. It decides the responsible division and the form shown.")}</p>
+        <p className="muted">{t("Choose the category that best fits. The most reported categories are listed first. It decides which form you fill in.", "Choose the category. It decides the responsible division and the form shown.")}</p>
         <div className="row">
           <Field label="Complaint category" required error={f("category")}>
-            <CategoryPicker autoFocus required invalid={!!f("category")} value={v.category as string}
-              groups={[...catGroups.map((g) => ({ label: g.d.name, cats: g.cats })), ...(ungrouped.length ? [{ label: "Other", cats: ungrouped }] : [])]}
+            <CategoryPicker focusOnOpen required invalid={!!f("category")} value={v.category as string} hideAbout={!offline}
+              groups={offline
+                ? [...catGroups.map((g) => ({ label: g.d.name, cats: g.cats })), ...(ungrouped.length ? [{ label: "Other", cats: ungrouped }] : [])]
+                : [{ label: "", cats: [...(meta?.categories ?? [])].sort((a, b) => (a.popularity ?? 9999) - (b.popularity ?? 9999)) }]}  /* public: one list, most reported first, no division names */
               onChange={(id) => { set("category")({ target: { value: id } }); setDet({}); setSlotFiles({}); }} />
           </Field>
-          <Field label="Division" hint="Filled in from the category."><input readOnly value={cat ? (division?.name ?? "Decided in triage") : ""} placeholder="Chosen from the category" /></Field>
+          {!offline && cat?.description && (
+            <div className="catpick catpick-aside" aria-live="polite"><div className="catpick-about"><span className="catpick-about-icon" aria-hidden="true"><Icon name="help" size={18} /></span><div><strong>About this category</strong><p>{cat.description}</p></div></div></div>
+          )}
+          {offline && <Field label="Division" hint="Filled in from the category."><input readOnly value={cat ? (division?.name ?? "Decided in triage") : ""} placeholder="Chosen from the category" /></Field>}
         </div>
       </section>
 
@@ -363,9 +373,9 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
                 </div>
                 {spec.identity.present_address && <Field label="Present address" required error={f("present_address")}><textarea required rows={2} value={v.present_address as string} onChange={set("present_address")} /></Field>}
                 {(spec.identity.location || spec.identity.complaining_for) && <div className="complaint-location-party-row">
-                  {spec.identity.location && <Field label="Location (Dzongkhag)" required error={f("dzongkhag")}>
-                    <select required value={v.dzongkhag as string} onChange={set("dzongkhag")}><option value="">Select Dzongkhag</option>{meta.dzongkhags.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-                  </Field>}
+                  {spec.identity.location && <LocationFields meta={meta} dzongkhag={v.dzongkhag as string} gewog={v.gewog as string} detail={v.location_detail as string}
+                    errors={{ dzongkhag: f("dzongkhag"), gewog: f("gewog"), detail: f("location_detail") }} detailLabel="Specific location" detailHint="Optional. Your village, landmark or street."
+                    onChange={(x) => setV((p) => ({ ...p, ...(x.dzongkhag !== undefined ? { dzongkhag: x.dzongkhag } : {}), ...(x.gewog !== undefined ? { gewog: x.gewog } : {}), ...(x.detail !== undefined ? { location_detail: x.detail } : {}) }))} />}
                   {spec.identity.complaining_for && <Field label="Complaining on behalf of" required error={f("complaining_for")}>
                     <select required value={v.complaining_for as string} onChange={set("complaining_for")}>{spec.identity.complaining_for.map(([val, label]) => <option key={val} value={val}>{label}</option>)}</select>
                   </Field>}
@@ -395,20 +405,33 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
                 {spec.description && <Field label={spec.description.label} required={spec.description.required} error={f("description")}><textarea required={spec.description.required} rows={5} value={v.description as string} onChange={set("description")} /></Field>}
                 {similarNotice}
                 {spec.geo && <>
+                <h3 className="complaint-subheading">Where is the issue?</h3>
+                <p className="muted">Choose the Dzongkhag and Gewog first. The map then shows only that Gewog, and you mark the place of the issue on it.</p>
                 <div className="row">
-                  <Field label="Geo-coordinate of issue area: latitude" error={f("geo_latitude")} hint="Optional. Inside Bhutan: 26.69 to 28.33, e.g. 27.472800."><input type="number" step="any" min="26.69" max="28.33" title="A latitude inside Bhutan: 26.69 to 28.33" placeholder="27.472800" value={v.geo_latitude as string} onChange={set("geo_latitude")} /></Field>
-                  <Field label="Geo-coordinate of issue area: longitude" error={f("geo_longitude")} hint="Optional. Inside Bhutan: 88.74 to 92.13, e.g. 89.639000."><input type="number" step="any" min="88.74" max="92.13" title="A longitude inside Bhutan: 88.74 to 92.13" placeholder="89.639000" value={v.geo_longitude as string} onChange={set("geo_longitude")} /></Field>
+                  <LocationFields meta={meta} labelPrefix="Issue: " dzongkhag={v.issue_dzongkhag as string} gewog={v.issue_gewog as string} detail={v.issue_location_detail as string}
+                    errors={{ dzongkhag: f("issue_dzongkhag"), gewog: f("issue_gewog"), detail: f("issue_location_detail") }} detailLabel="Specific location of the issue"
+                    detailHint="Optional. Village, landmark or street near the issue."
+                    onChange={(x) => setV((p) => ({ ...p, ...(x.dzongkhag !== undefined ? { issue_dzongkhag: x.dzongkhag, geo_latitude: "", geo_longitude: "" } : {}), ...(x.gewog !== undefined ? { issue_gewog: x.gewog, geo_latitude: "", geo_longitude: "" } : {}), ...(x.detail !== undefined ? { issue_location_detail: x.detail } : {}) }))} />
                 </div>
-                {typeof navigator !== "undefined" && "geolocation" in navigator && (
+                <div className="row">
+                  <Field label="Latitude of the place" required={!offline} error={f("geo_latitude")} hint="Filled in when you click the map."><input readOnly tabIndex={-1} placeholder="Click the map" value={v.geo_latitude as string} /></Field>
+                  <Field label="Longitude of the place" required={!offline} error={f("geo_longitude")} hint="Filled in when you click the map."><input readOnly tabIndex={-1} placeholder="Click the map" value={v.geo_longitude as string} /></Field>
+                </div>
+                {issueGewogName && typeof navigator !== "undefined" && "geolocation" in navigator && (
                   <p><button type="button" className="btn secondary" onClick={() => navigator.geolocation.getCurrentPosition(
-                    (pos) => {
+                    async (pos) => {
                       const { latitude: a, longitude: b } = pos.coords;
-                      if (!inBhutan(a, b)) { setGeoMsg("Your current location is outside Bhutan. Click the place of the issue on the map instead."); return; }
+                      try {
+                        const shape = (await loadGewogShapes())[issueGewogName];
+                        if (!shape || !inGewog(shape, a, b)) { setGeoMsg(`Your current location is not inside ${issueGewogName}. Click the place of the issue on the map instead.`); return; }
+                      } catch { setGeoMsg("Could not check your location. Click the place of the issue on the map instead."); return; }
                       setGeoMsg(""); setV((p) => ({ ...p, geo_latitude: a.toFixed(6), geo_longitude: b.toFixed(6) }));
                     },
-                    () => setGeoMsg("Could not read your location. Click the place of the issue on the map instead."), { enableHighAccuracy: true, timeout: 10000 })}>Use my current location</button> <span className="muted">Only if you are at the place of the issue. Bhutan only.</span>{geoMsg && <span className="error" role="alert" style={{ display: "block" }}>{geoMsg}</span>}</p>
+                    () => setGeoMsg("Could not read your location. Click the place of the issue on the map instead."), { enableHighAccuracy: true, timeout: 10000 })}>Use my current location</button> <span className="muted">Only if you are at the place of the issue.</span>{geoMsg && <span className="error" role="alert" style={{ display: "block" }}>{geoMsg}</span>}</p>
                 )}
-                <MapPicker lat={v.geo_latitude as string} lng={v.geo_longitude as string} onPick={(a, b) => setV((p) => ({ ...p, geo_latitude: a, geo_longitude: b }))} />
+                {!issueGewogName && <p className="muted" role="status">Choose the Dzongkhag and Gewog above to open the map.</p>}
+                <MapPicker lat={v.geo_latitude as string} lng={v.geo_longitude as string} gewogName={issueGewogName} onPick={(a, b) => { setGeoMsg(""); setV((p) => ({ ...p, geo_latitude: a, geo_longitude: b })); }} />
+                {!offline && !v.geo_latitude && issueGewogName && <p className="muted" role="status">Click the place of the issue inside the highlighted Gewog. This is required.</p>}
                 </>}
                 {spec.docs.map(renderDoc)}
               </section>
@@ -440,7 +463,7 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
               <>
                 <Field label="Present address" required error={f("present_address")}><textarea required rows={2} value={v.present_address as string} onChange={set("present_address")} /></Field>
                 <label className="on-behalf">
-                  <input type="checkbox" checked={v.on_behalf as boolean} onChange={check("on_behalf")} />
+                  <input type="checkbox" aria-label="On others’ behalf" checked={v.on_behalf as boolean} onChange={check("on_behalf")} />
                   <span><strong>On others’ behalf</strong><small>{t("I am submitting this complaint on behalf of another person.", "The complainant is reporting on behalf of another person.")}</small></span>
                 </label>
                 {v.on_behalf && (
@@ -487,9 +510,9 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
             ) : (
               <>
                 <div className="row">
-                  <Field label="Location (Dzongkhag)" required error={f("dzongkhag")}>
-                    <select required value={v.dzongkhag as string} onChange={set("dzongkhag")}><option value="">Select Dzongkhag</option>{meta.dzongkhags.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-                  </Field>
+                  <LocationFields meta={meta} dzongkhag={v.dzongkhag as string} gewog={v.gewog as string} detail={v.location_detail as string}
+                    errors={{ dzongkhag: f("dzongkhag"), gewog: f("gewog"), detail: f("location_detail") }} gewogRequired={false}
+                    onChange={(x) => setV((p) => ({ ...p, ...(x.dzongkhag !== undefined ? { dzongkhag: x.dzongkhag } : {}), ...(x.gewog !== undefined ? { gewog: x.gewog } : {}), ...(x.detail !== undefined ? { location_detail: x.detail } : {}) }))} />
                   <Field label="Area type" error={f("area_type")} hint="Urban or rural."><select value={v.area_type as string} onChange={set("area_type")}><option value="">Select</option><option value="urban">Urban</option><option value="rural">Rural</option></select></Field>
                   {isStd && <Field label="Concerned frequency" error={f("concerned_frequency")} hint="Optional. Frequency or band, if known."><input maxLength={120} value={v.concerned_frequency as string} onChange={set("concerned_frequency")} /></Field>}
                 </div>
@@ -497,7 +520,7 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
                   <Field label="Concerned service provider" required={isIid} error={f("provider")} hint={isIid ? "Cable or ISP provider." : "Telecom operator or company, if known."}>
                     <select required={isIid} value={otherProvider ? OTHER : (v.provider as string)} onChange={(e) => pickProvider(e.target.value)}><option value="">Select</option>{meta.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}<option value={OTHER}>Other / Not listed</option></select>
                   </Field>
-                  {otherProvider && <Field label="Name of the provider" required error={f("platform")} hint="The Division Head confirms it in triage."><input required value={v.platform as string} onChange={set("platform")} /></Field>}
+                  {otherProvider && <Field label="Name of the provider" required error={f("platform")} hint="BICMA confirms it when your complaint is reviewed."><input required value={v.platform as string} onChange={set("platform")} /></Field>}
                   {alreadyQuestion}
                 </div>
                 {extraQuestions}
@@ -523,7 +546,7 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
 
       {!offline && (
         <label className="on-behalf">
-          <input type="checkbox" required checked={v.declaration_accepted as boolean} onChange={check("declaration_accepted")} />
+          <input type="checkbox" aria-label="Declaration" required checked={v.declaration_accepted as boolean} onChange={check("declaration_accepted")} />
           <span><strong>Declaration <span className="req" aria-hidden="true">*</span></strong><small>{meta.declaration_text}</small></span>
           {f("declaration_accepted") && <small role="alert" style={{ color: "var(--c-accent)" }}>{f("declaration_accepted")}</small>}
         </label>
@@ -542,7 +565,7 @@ export function ComplaintForm({ offline, onDone }: { offline: boolean; onDone: (
             <button type="button" className="btn secondary" onClick={loadCaptcha} disabled={busy} aria-label="Get a new image"><Icon name="refresh" />New image</button>
             <label className="captcha-input">
               <span>Type the characters shown <span className="req" aria-hidden="true">*</span></span>
-              <input autoFocus required disabled={busy} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={8} value={capAnswer} onChange={(e) => setCapAnswer(e.target.value)} placeholder="e.g. K7M2P" aria-describedby="captcha-err" />
+              <input ref={focusOnMount} required disabled={busy} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={8} value={capAnswer} onChange={(e) => setCapAnswer(e.target.value)} placeholder="e.g. K7M2P" aria-describedby="captcha-err" />
             </label>
           </div>
           <p id="captcha-err" role="alert" className="captcha-error">{captchaError || f("captcha_answer")}</p>

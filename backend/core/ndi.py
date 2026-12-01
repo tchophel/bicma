@@ -9,7 +9,6 @@
 Endpoints and credentials come from settings.NDI (environment variables).
 """
 import base64
-import io
 import logging
 import threading
 import time
@@ -22,7 +21,8 @@ from . import logs
 
 log = logging.getLogger(__name__)
 _TIMEOUT = 20
-_LOGO = Path(__file__).resolve().parent / "assets" / "ndi-logo.png"
+# QRlogo.svg from the NDI UI pack, rendered to PNG once; drawn on the QR as supplied (no extra backing or border).
+_LOGO = Path(__file__).resolve().parent / "assets" / "qr-logo.png"
 
 
 class NDIError(Exception):
@@ -88,8 +88,9 @@ def authenticate(force=False):
 
 def _proof_attributes():
     n = settings.NDI
-    return [{"name": name, "restrictions": [{"schema_name": "Foundational ID", "cred_def_id": n["FOUNDATIONAL_ID_CRED_DEF_ID"]}]}
-            for name in n["LOGIN_ATTRIBUTES"]]
+    # The restriction must name the credential that really holds these attributes, or the wallet answers "you don't have it".
+    restriction = {"schema_name": n.get("SCHEMA_NAME", "Foundational ID"), "cred_def_id": n["FOUNDATIONAL_ID_CRED_DEF_ID"]}
+    return [{"name": name, "restrictions": [{k: v for k, v in restriction.items() if v}]} for name in n["LOGIN_ATTRIBUTES"]]
 
 
 def create_proof_request(proof_name="Sign in to BICMA CMS"):
@@ -112,29 +113,48 @@ def create_proof_request(proof_name="Sign in to BICMA CMS"):
 
 
 def qr_data_url(content, with_logo=True):
-    """PNG QR code as a data: URL, with the NDI emblem in the centre when available."""
+    """QR code as an SVG data: URL (sharp at any size), with the NDI emblem in the centre when available."""
     import qrcode
-    from PIL import Image, ImageDraw
-    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=2)
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, border=2)
     qr.add_data(content)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="#000000", back_color="#FFFFFF").convert("RGBA")
+    matrix = qr.get_matrix()  # includes the quiet-zone border
+    n = len(matrix)
+    border = qr.border
+    eyes = [(border, border), (n - border - 7, border), (border, n - border - 7)]  # the three corner squares, drawn rounded below
+
+    def in_eye(x, y):
+        return any(ex <= x < ex + 7 and ey <= y < ey + 7 for ex, ey in eyes)
+
+    def rounded(x, y, size, r):
+        return (f"M{x + r} {y}h{size - 2 * r}a{r} {r} 0 0 1 {r} {r}v{size - 2 * r}a{r} {r} 0 0 1 -{r} {r}"
+                f"h-{size - 2 * r}a{r} {r} 0 0 1 -{r} -{r}v-{size - 2 * r}a{r} {r} 0 0 1 {r} -{r}z")
+
+    eye_path = "".join(  # ring (7x7 with a 5x5 hole, even-odd) plus the 3x3 centre
+        rounded(ex, ey, 7, 1.5) + rounded(ex + 1, ey + 1, 5, .6) + rounded(ex + 2, ey + 2, 3, .5) for ex, ey in eyes)
+    path = []
+    for y, row in enumerate(matrix):  # one horizontal run per stretch of dark modules
+        x = 0
+        while x < n:
+            if row[x] and not in_eye(x, y):
+                start = x
+                while x < n and row[x] and not in_eye(x, y):
+                    x += 1
+                path.append(f"M{start} {y}h{x - start}v1h-{x - start}z")
+            else:
+                x += 1
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}">',
+        f'<rect width="{n}" height="{n}" fill="#fff"/>',
+        f'<path fill="#000" shape-rendering="crispEdges" d="{"".join(path)}"/>',
+        f'<path fill="#000" fill-rule="evenodd" d="{eye_path}"/>',
+    ]
     if with_logo and _LOGO.exists():
-        try:
-            logo = Image.open(_LOGO).convert("RGBA")
-            target = img.size[0] // 4
-            logo = logo.resize((target, target), Image.LANCZOS)
-            pad = max(target // 12, 6)
-            ring = target + pad * 2
-            backing = Image.new("RGBA", (ring, ring), (0, 0, 0, 0))
-            ImageDraw.Draw(backing).ellipse([0, 0, ring - 1, ring - 1], fill=(255, 255, 255, 255))
-            mask = Image.new("L", (target, target), 0)
-            ImageDraw.Draw(mask).ellipse([0, 0, target - 1, target - 1], fill=255)
-            logo.putalpha(mask)
-            img.alpha_composite(backing, ((img.size[0] - ring) // 2, (img.size[1] - ring) // 2))
-            img.alpha_composite(logo, ((img.size[0] - target) // 2, (img.size[1] - target) // 2))
-        except Exception:  # the emblem is a nicety; never fail QR generation over it
-            log.warning("Could not draw the NDI logo on the QR code")
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        size = n / 4
+        logo = base64.b64encode(_LOGO.read_bytes()).decode("ascii")
+        parts.append(
+            f'<image x="{(n - size) / 2}" y="{(n - size) / 2}" width="{size}" height="{size}" '
+            f'shape-rendering="auto" href="data:image/png;base64,{logo}"/>'
+        )
+    parts.append("</svg>")
+    return "data:image/svg+xml;base64," + base64.b64encode("".join(parts).encode()).decode("ascii")

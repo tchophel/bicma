@@ -17,7 +17,7 @@ from django.db import models
 from django.db.models.lookups import Exact
 
 PREFIX = "enc1:"
-_NORMALISE = {"email": lambda v: v.strip().lower(), "eid": lambda v: v.strip().upper(), "cid": str.strip, "ref": lambda v: v.strip().upper(), "phone": str.strip}
+_NORMALISE = {"email": lambda v: v.strip().lower(), "eid": lambda v: v.strip().upper(), "cid": str.strip, "ref": lambda v: v.strip().upper(), "phone": str.strip, "dob": str.strip, "doa": str.strip}
 
 
 def get_key():

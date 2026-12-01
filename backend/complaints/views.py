@@ -1,8 +1,9 @@
 import re
 
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Exists, OuterRef
 from django.http import FileResponse, Http404
+import datetime as dt
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
@@ -16,12 +17,13 @@ from accounts.perms import has_perm
 from core import audit, captcha
 from core.models import Category, Outcome, Priority
 from core import formspecs
+from core.pagination import ComplaintPagination
 from core.utils import parse_uuid
 from core.notifications import notify
 
 from . import services
 from .filters import apply_filters
-from .models import Attachment, CaseMessage, Channel, Complaint, FollowUp, FollowUpFile, InternalStatus as S
+from .models import Attachment, CaseMessage, Channel, Complaint, ComplaintViewed, FollowUp, FollowUpFile, InternalStatus as S
 from .serializers import (
     ComplaintCreateSerializer, ComplaintDetailSerializer, ComplaintListSerializer, MessageSerializer,
     PublicTrackSerializer, validate_uploads,
@@ -168,7 +170,14 @@ class PublicStatsView(APIView):
             total = sum(counts.values())
             resolved = counts.get(S.RESOLVED, 0) + counts.get(S.CLOSED, 0)
             outside = counts.get(S.NOT_WITHIN_MANDATE, 0)
-            data = {"total": total, "resolved": resolved, "pending": total - resolved - outside, "not_within_mandate": outside}
+            now = timezone.now()
+            received = Complaint.objects.exclude(internal_status=S.DRAFT)
+            done = list(Complaint.objects.filter(resolved_at__isnull=False).values_list("created_at", "resolved_at"))
+            avg_days = round(sum((r - c).total_seconds() for c, r in done) / len(done) / 86400, 1) if done else None
+            data = {"total": total, "resolved": resolved, "pending": total - resolved - outside, "not_within_mandate": outside,
+                    "this_month": received.filter(created_at__year=now.year, created_at__month=now.month).count(),
+                    "last_7_days": received.filter(created_at__gte=now - dt.timedelta(days=7)).count(),
+                    "avg_days_to_resolve": avg_days}
             cache.set("public_stats", data, 300)
         response = Response(data)
         response["Cache-Control"] = "public, max-age=300"
@@ -208,13 +217,13 @@ def _submitted_details(c):
     """What the complainant submitted, shown read-only on the Track page once they are verified."""
     pairs = [
         ("Category", c.category.name if c.category_id else ""),
-        ("Division", c.division.name if c.division_id else ""),
         ("Name", c.complainant_name),
         ("Title", c.subject),
         ("Service provider / media house", c.provider.name if c.provider_id else c.platform),
         ("Medium of publication", c.medium_of_publication),
         ("Nature of complaint", c.nature_of_complaint),
-        ("Location", ", ".join(x for x in (c.locality, c.dzongkhag.name if c.dzongkhag_id else "") if x)),
+        ("Location", ", ".join(x for x in (c.location_detail or c.locality, c.gewog.name if c.gewog_id else "", c.dzongkhag.name if c.dzongkhag_id else "") if x)),
+        ("Location of the issue", ", ".join(x for x in (c.issue_location_detail, c.issue_gewog.name if c.issue_gewog_id else "", c.issue_dzongkhag.name if c.issue_dzongkhag_id else "") if x)),
         ("Description", c.description),
         ("Remedy sought", c.remedy_sought),
     ]
@@ -239,10 +248,11 @@ class PublicTrackView(APIView):
         data = dict(PublicTrackSerializer(complaint).data)
         contact = request.data.get("contact")
         token = request.data.get("token")
-        data["verified"] = _verified(complaint, contact) or services.check_reply_token(complaint, token)
+        by_link = bool(token) and services.check_reply_token(complaint, token)
+        data["verified"] = _verified(complaint, contact) or by_link or services.track_access(request, complaint)
         if contact and not data["verified"]:
             return Response({"detail": "These contact details do not match the complaint."}, status=status.HTTP_400_BAD_REQUEST)
-        if token and not data["verified"]:
+        if token and not by_link:  # a link token that is wrong or expired is refused, even if this browser has opened the complaint before
             return Response({"detail": "This link has expired or is not valid. Enter your reference number to see the status."},
                             status=status.HTTP_400_BAD_REQUEST)
         if data["verified"]:
@@ -253,7 +263,10 @@ class PublicTrackView(APIView):
                 for m in msgs
             ]
             data["can_reply"] = complaint.internal_status == S.AWAITING_INFORMATION
-        return Response(data)
+        response = Response(data)
+        if by_link:  # the emailed link counts as the code: from here the browser holds a protected cookie, not the token
+            services.remember_track_access(response, request, [complaint])
+        return response
 
 
 TRACK_OTP_MINUTES = 10
@@ -311,8 +324,8 @@ class PublicTrackOtpView(APIView):
 
 
 class PublicTrackOtpVerifyView(APIView):
-    """Step 2: the emailed code. Returns the complaints it opens, each with a signed token that the Track page
-    passes to /public/track/ to show the full complaint."""
+    """Step 2: the emailed code. Returns the complaints it opens and sets a protected (HttpOnly) cookie that lets this browser
+    see them in full: the page never handles a token."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -345,18 +358,19 @@ class PublicTrackOtpVerifyView(APIView):
         if complaint.cid:
             mine += list(Complaint.objects.exclude(internal_status=S.DRAFT).exclude(pk=complaint.pk)
                          .filter(cid=complaint.cid, email__iexact=complaint.email).order_by("-created_at")[:20])
-        return Response({"complaints": [{"reference": c.reference, "token": services.make_reply_token(c)} for c in mine]})
+        response = Response({"complaints": [{"reference": c.reference} for c in mine]})
+        return services.remember_track_access(response, request, mine)  # a protected cookie, not a token the page has to carry
 
 
 FOLLOWUP_PAGE = 10
 FOLLOWUP_CLOSED = (S.DRAFT, S.CLOSED, S.NOT_WITHIN_MANDATE)
 
 
-def _followup_complaint(data):
+def _followup_complaint(request, data):
     """The complaint a follow-up call is about, only for someone who opened it with the emailed code or link."""
     ref = str(data.get("reference", "")).strip().upper()
     complaint = Complaint.objects.exclude(internal_status=S.DRAFT).filter(reference=ref).first()
-    if complaint is None or not services.check_reply_token(complaint, data.get("token")):
+    if complaint is None or not services.track_access(request, complaint, data.get("token")):
         return None
     return complaint
 
@@ -371,7 +385,7 @@ class PublicTrackDocumentView(APIView):
     throttle_scope = "track"
 
     def get(self, request, kind, file_id):
-        complaint = _followup_complaint(request.query_params)
+        complaint = _followup_complaint(request, request.query_params)
         if complaint is None:
             raise Http404
         if kind == "attachment":
@@ -407,7 +421,7 @@ class PublicFollowUpView(APIView):
 
     def post(self, request):
         data = _flat(request.data)
-        complaint = _followup_complaint(data)
+        complaint = _followup_complaint(request, data)
         if complaint is None:
             return Response({"detail": "This link has expired or is not valid. Enter your reference number again."}, status=status.HTTP_400_BAD_REQUEST)
         if data.get("action") == "list":
@@ -451,7 +465,7 @@ class PublicReplyView(APIView):
         ref = str(data.get("reference", "")).strip().upper()
         body = str(data.get("message", "")).strip()
         complaint = Complaint.objects.exclude(internal_status=S.DRAFT).filter(reference=ref).first()
-        if complaint is None or not (_verified(complaint, data.get("contact")) or services.check_reply_token(complaint, data.get("token"))):
+        if complaint is None or not (_verified(complaint, data.get("contact")) or services.track_access(request, complaint, data.get("token"))):
             return Response({"detail": "These contact details do not match the complaint."}, status=status.HTTP_400_BAD_REQUEST)
         if not body or len(body) > 10000:
             return Response({"message": ["Enter your reply (up to 10,000 characters)."]}, status=status.HTTP_400_BAD_REQUEST)
@@ -525,6 +539,7 @@ def _file_response(request, fieldfile, name):
 class ComplaintViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+    pagination_class = ComplaintPagination
 
     def get_queryset(self):
         qs = Complaint.objects.visible_to(self.request.user).select_related(
@@ -532,8 +547,12 @@ class ComplaintViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
             "provider_type", "priority", "outcome", "suggested_division",
         )
         qs = apply_filters(qs, self.request.query_params, self.request.user)
+        if self.action == "list":  # lets the register highlight complaints this person has not opened yet
+            qs = qs.annotate(viewed=Exists(ComplaintViewed.objects.filter(complaint=OuterRef("pk"), user=self.request.user)))
         if self.request.query_params.get("scope") == "triage":
             qs = qs.order_by("created_at")  # oldest first
+        if self.request.query_params.get("unviewed") in ("1", "true"):
+            qs = qs.exclude(viewed_by__user=self.request.user)  # for the badge on "All complaints"
         return qs
 
     def get_serializer_class(self):
@@ -544,6 +563,7 @@ class ComplaintViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
 
     def retrieve(self, request, *args, **kwargs):
         resp = super().retrieve(request, *args, **kwargs)
+        ComplaintViewed.objects.get_or_create(complaint_id=kwargs["pk"], user=request.user)
         audit.log(request, "complaint.view", entity_type="complaint", entity_id=kwargs["pk"])
         return resp
 
@@ -554,7 +574,8 @@ class ComplaintViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
             return _bad("Your role is not permitted to register complaints.", code=403)
         data = _flat(request.data)
         channel = data.get("channel")
-        if channel not in {c for c, _ in Channel.choices} or channel == Channel.PORTAL:
+        from core.models import ReceivingChannel
+        if channel == Channel.PORTAL or not ReceivingChannel.objects.filter(code=channel, is_active=True).exists():
             return _bad("Select the channel the complaint was received through.", "channel")
         draft = str(data.get("draft", "")).lower() in ("1", "true", "yes")
         ser = ComplaintCreateSerializer(data=data, context={"offline": True, "draft": draft, "present_slots": _slots(request)})
@@ -639,7 +660,16 @@ class ComplaintViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
         heads = [person(u, u.role_name) for u in base.filter(role__in=roles_with_base(Role.FOCAL))]
         others = [{**person(u, u.role_name), "joined": u.pk in joined}
                   for u in base.filter(role__in=roles_with_base(Role.INVESTIGATOR)).exclude(pk=c.assigned_to_id)]
-        return Response({"heads": heads, "assigned": person(c.assigned_to, c.assigned_to.role_name) if c.assigned_to_id else None, "officers": others})
+        # Officers from every division, so the Division Head can bring in help from elsewhere. Own division first.
+        divisions = []
+        for d in Division.objects.filter(is_active=True).order_by("name"):
+            people = User.objects.filter(is_active=True, division_id=d.pk, role__in=roles_with_base(Role.INVESTIGATOR)).exclude(pk=c.assigned_to_id).order_by("first_name", "last_name", "email")
+            if people:
+                divisions.append({"id": str(d.pk), "name": d.name, "own": d.pk == c.division_id,
+                                  "officers": [{**person(u, u.role_name), "joined": u.pk in joined} for u in people]})
+        divisions.sort(key=lambda d: not d["own"])
+        return Response({"heads": heads, "assigned": person(c.assigned_to, c.assigned_to.role_name) if c.assigned_to_id else None,
+                         "officers": others, "divisions": divisions})
 
     @action(detail=True, methods=["post"])
     def _assign_to_officer(self, request, name, reason_default):
@@ -683,10 +713,10 @@ class ComplaintViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
             ids = {_pk(value) for value in raw_ids}
             if None in ids:
                 raise WorkflowError("Select valid officers.", "officers")
-            officers = list(User.objects.filter(pk__in=ids, is_active=True, division_id=c.division_id,
-                                               role__in=roles_with_base(Role.INVESTIGATOR)))
+            officers = list(User.objects.filter(pk__in=ids, is_active=True, division__isnull=False,
+                                               role__in=roles_with_base(Role.INVESTIGATOR)))  # any division
             if len(officers) != len(ids) or c.assigned_to_id in ids:
-                raise WorkflowError("Select other Investigating Officers from this division.", "officers")
+                raise WorkflowError("Select Investigating Officers other than the assigned officer.", "officers")
             previous = set(c.joined_officers.values_list("pk", flat=True))
             c.joined_officers.set(officers)
             c.save()
@@ -694,7 +724,7 @@ class ComplaintViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
             if added:
                 notify(added, f"You have joined complaint {c.reference} to assist the assigned officer.", f"/staff/complaints/{c.pk}")
             audit.log(request, "complaint.join_officers", entity_type="complaint", entity_id=c.pk,
-                      detail={"officers": [str(u.pk) for u in officers]})
+                      detail={"officers": [str(u.pk) for u in officers], "divisions": sorted({u.division.name for u in officers})})
         return self._run(request, "join", run)
 
     @action(detail=True, methods=["post"])

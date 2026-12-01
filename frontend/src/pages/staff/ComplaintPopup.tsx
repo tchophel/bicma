@@ -46,7 +46,8 @@ export function ComplaintPanel({ id, onClose, onChanged }: { id: string; onClose
             {prop("clock", "Priority", c.priority_name ?? "Not set")}
             {prop("alert", "Resolution due", c.resolution_due_at ? new Date(c.resolution_due_at).toLocaleDateString() : "—")}
             {prop("inbox", "Received via", c.channel === "portal" ? "Public portal" : words(c.channel).replace(/^./, (letter) => letter.toUpperCase()))}
-            {prop("pin", "Location", [c.locality, c.dzongkhag_name].filter(Boolean).join(", ") || "Not provided")}
+            {prop("pin", "Location", [c.location_detail || c.locality, c.gewog_name, c.dzongkhag_name].filter(Boolean).join(", ") || "Not provided")}
+            {(c.issue_gewog_name || c.issue_dzongkhag_name) && prop("pin", "Location of the issue", [c.issue_location_detail, c.issue_gewog_name, c.issue_dzongkhag_name].filter(Boolean).join(", "))}
             {prop("calendar", "Received", fmt(c.created_at))}
           </dl>
           </section>

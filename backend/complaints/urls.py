@@ -9,6 +9,7 @@ router.register("complaints", views.ComplaintViewSet, basename="complaint")
 urlpatterns = [
     path("public/complaints/", views.PublicSubmitView.as_view()),
     path("dashboard/", dashboard.DashboardView.as_view()),
+    path("dashboard/map/", dashboard.DashboardMapView.as_view()),
     path("public/cid-lookup/", views.PublicCidLookupView.as_view()),
     path("public/similar/", views.PublicSimilarView.as_view()),
     path("public/stats/", views.PublicStatsView.as_view()),

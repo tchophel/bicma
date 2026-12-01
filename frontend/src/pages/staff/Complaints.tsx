@@ -12,6 +12,8 @@ import "../../styles/Complaints.css";
 
 /** How long a complaint has been open: green under a week, orange up to two weeks, red beyond. Finished cases show the time taken, in grey. */
 const DAY = 86400000;
+const PAGE_SIZE = 20;  // the server sends 20 complaints at a time
+
 export function DaysOpen({ c }: { c: ComplaintRow }) {
   const done = c.closed_at ?? (["resolved", "closed", "not_within_mandate"].includes(c.internal_status) ? c.resolved_at : null);
   const days = Math.max(0, Math.floor(((done ? new Date(done).getTime() : Date.now()) - new Date(c.created_at).getTime()) / DAY));
@@ -31,7 +33,7 @@ export function Complaints() {
   };
   const setPage = (n: number) => update({ page: n > 1 ? String(n) : "" });
   const openId = sp.get("open");
-  const closePanel = () => update({ open: "" });
+  const closePanel = () => { update({ open: "" }); reload(); };  // reload so the row loses its "not yet opened" colour
   useEffect(() => {
     if (!openId) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closePanel(); };
@@ -42,13 +44,21 @@ export function Complaints() {
   const meta = useList<Meta>("/meta/");
   const qs = new URLSearchParams({ page: String(page), ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).toString();
   const { data, err, loading, reload } = useList<Page<ComplaintRow>>(`/complaints/?${qs}`);
+  const pages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1;
+  const pager = (
+    <div className="pager-buttons">
+      <span className="complaints-page-number">Page {page} of {pages}</span>
+      <button type="button" className="btn secondary" disabled={!data?.previous} onClick={() => setPage(page - 1)}><Icon name="left" size={16} />Previous</button>
+      <button type="button" className="btn secondary" disabled={!data?.next} onClick={() => setPage(page + 1)}>Next<Icon name="right" size={16} /></button>
+    </div>
+  );
   const set = (k: string) => (e: { target: { value: string } }) => update({ [k]: e.target.value, page: "" });
   const filtered = Object.values(f).some(Boolean);
   const STATUSES = ["received", "triage", "assigned", "investigating", "awaiting_information", "referred", "submitted", "pending_approval", "management_rejected", "resolved", "not_within_mandate", "closed"];
   const canRegister = !!user?.permissions?.includes("register_complaint");
   return (
     <div className="complaints-page">
-      <PageHeader icon="complaint" title={<>Complaints {data && <span className="chip" title={filtered ? "Complaints matching your filters" : "All complaints you can see"} style={{ marginLeft: 8, verticalAlign: "middle" }}>{data.count}{filtered ? " found" : ""}</span>}</>} subtitle="Search and filter every complaint you are permitted to see.">
+      <PageHeader icon="complaint" title="Complaints" subtitle="Search and filter every complaint you are permitted to see.">
         {canRegister && <Link className="btn" to="/staff/register"><Icon name="plus" />Register complaint</Link>}
       </PageHeader>
       <section className="complaints-filters" aria-label="Search and filter complaints">
@@ -106,13 +116,13 @@ export function Complaints() {
       )}
       {err && <p className="error" role="alert">{err}</p>}
       <section className="complaints-results" aria-label="Complaint results" aria-busy={loading}>
-      <header className="complaints-results-heading"><div><h2>{f.scope === "triage" ? "Triage queue" : "Complaint register"}</h2><span className="complaints-count">{data ? `${data.count} complaint${data.count === 1 ? "" : "s"}` : "Loading…"}</span></div><p>{f.scope === "triage" ? "Oldest complaints first" : "Select a reference to view the complaint"}</p></header>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label="Complaints table">
+      <header className="complaints-results-heading"><div><h2>{f.scope === "triage" ? "Triage queue" : "Complaint register"}</h2><span className="complaints-count">{data ? `${data.count} complaint${data.count === 1 ? "" : "s"}` : "Loading…"}</span></div><p>{f.scope === "triage" ? "Oldest complaints first" : "Select a reference to view the complaint"}</p>{data && data.count > PAGE_SIZE && <div className="pager-top">{pager}</div>}</header>
+      <div className="table-wrap" role="region" aria-label="Complaints table">
         <table>
           <thead><tr><th>Reference</th><th>Subject</th><th>Assigned to</th><th>Status</th><th>Days open</th><th className="row-actions-head">Actions</th></tr></thead>
           <tbody>
             {data?.results.map((c, i) => (
-              <tr key={c.id} style={{ "--i": Math.min(i, 14) } as React.CSSProperties} className={`clickable ${String(c.id) === openId ? "row-active" : ""}`} onClick={() => update({ open: String(c.id) })}>
+              <tr key={c.id} style={{ "--i": Math.min(i, 14) } as React.CSSProperties} className={`clickable ${String(c.id) === openId ? "row-active" : ""}${c.viewed === false ? " row-unviewed" : ""}`} onClick={() => update({ open: String(c.id) })}>
                 <td><button type="button" className="ref-link linklike" aria-label={`Open ${c.reference}`} onClick={(e) => { e.stopPropagation(); update({ open: String(c.id) }); }}>{c.reference}</button></td>
                 <td className="complaint-subject">{c.subject}
                   <small className="muted cell-sub">{c.category_name}{c.priority_name ? ` · ${c.priority_name}` : ""}</small></td>
@@ -133,11 +143,7 @@ export function Complaints() {
       {data && (
         <div className="pager">
           <span>{data.count} complaint{data.count === 1 ? "" : "s"}</span>
-          <div>
-            <span className="complaints-page-number">Page {page}</span>
-            <button type="submit" className="btn secondary" disabled={!data.previous} onClick={() => setPage(page - 1)}><Icon name="left" size={16} />Previous</button>
-            <button type="submit" className="btn secondary" disabled={!data.next} onClick={() => setPage(page + 1)}>Next<Icon name="right" size={16} /></button>
-          </div>
+          {pager}
         </div>
       )}
       </section>

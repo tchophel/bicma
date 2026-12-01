@@ -48,7 +48,7 @@
 .ndi-btn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 330px; height: 50px; margin: 0 auto; padding: 0 16px;
   background: #124143; color: #fff; border: 1px solid #124143; border-radius: 8px; cursor: pointer;
   font-family: "Inter", system-ui, sans-serif; font-size: 1rem; font-weight: 600; transition: transform .15s, box-shadow .15s; }
-.ndi-btn img { border-radius: 50%; flex-shrink: 0; }
+.ndi-btn img { flex-shrink: 0; }
 .ndi-btn:hover, .ndi-btn:focus-visible { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(18, 65, 67, .35); }
 .ndi-btn:focus-visible { outline: 3px solid #5AC994; outline-offset: 2px; }
 .google-btn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 330px; height: 50px; margin: 0 auto 12px; padding: 0 16px;

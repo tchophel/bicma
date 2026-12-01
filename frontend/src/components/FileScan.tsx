@@ -38,6 +38,6 @@ export function ScanBadge({ scan }: { scan?: ScanState }) {
   if (!scan || scan.state === "scanning")
     return <span className="scan-badge scanning" role="status"><span className="scan-spin" aria-hidden="true"><Icon name="refresh" size={14} /></span>Scanning for viruses and harmful content…</span>;
   if (scan.state === "ok") return <span className="scan-badge ok" role="status"><Icon name="check" size={14} />Scanned: no threats found</span>;
-  if (scan.state === "blocked") return <span className="scan-badge blocked" role="alert"><Icon name="alert" size={14} />Blocked: {scan.reason}. Remove it and choose a clean copy.</span>;
+  if (scan.state === "blocked") return <span className="scan-badge blocked" role="alert"><img className="scan-blocked-img" src="/blocked-stop.gif" alt="" width="56" />Blocked: {scan.reason}. Remove it and choose a clean copy.</span>;
   return <span className="scan-badge unknown" role="status"><Icon name="help" size={14} />Could not scan just now. It will be checked again when you submit.</span>;
 }

@@ -33,7 +33,7 @@ _OFFICER = {"register_complaint", "triage", "start", "save_findings", "request_i
 DEFAULTS = {
     Role.INVESTIGATOR: set(_OFFICER),
     Role.FOCAL: _OFFICER | {"assign", "refer", "not_in_mandate", "stakeholder_review", "send_back", "send_to_management", "approve", "reject", "reopen", "export_reports"},
-    Role.SUPER_ADMIN: {"view_reports", "export_reports"},
+    Role.SUPER_ADMIN: set(CODES),  # the Administrator can do everything in the list: register, triage, assign, investigate, decide, reports
     Role.SUPERVISOR: {"view_reports", "export_reports", "mgmt_approve"},
 }
 

@@ -1,6 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "../../api";
 import { Icon, type IconName } from "../../components/Icon";
 import css from "../../styles/Home.module.css";
 
@@ -12,45 +11,19 @@ const STEPS: { icon: IconName; title: string; text: string; ok?: boolean }[] = [
 ];
 const READY: { icon: IconName; title: string; text: string }[] = [
   { icon: "user", title: "Your contact details", text: "Have your CID, phone number and email ready." },
-  { icon: "category", title: "The right category", text: "Choose the closest match so your complaint reaches the right division." },
+  { icon: "category", title: "The right category", text: "Choose the closest match so your complaint reaches the right team." },
   { icon: "complaint", title: "What happened", text: "Include the place, key details and the outcome you’re looking for." },
   { icon: "plus", title: "Supporting documents", text: "Have bills, screenshots or letters ready, if available." },
 ];
 const SERVICES = ["Telecommunications", "Internet", "Cable television", "Broadcasting", "Online media"];
 
-type Stats = { total: number; resolved: number; pending: number; not_within_mandate: number };
-
-/** Counts up from 0 to the value, unless the visitor prefers reduced motion. */
-function useCount(target: number) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || target === 0) { setN(target); return; }
-    let raf = 0;
-    const start = performance.now();
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / 900);
-      setN(Math.round(target * (1 - Math.pow(1 - p, 3))));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target]);
-  return n;
-}
-
-function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
-  const n = useCount(value);
-  return (
-    <div className={`${css.stat} ${css[tone]}`}>
-      <strong aria-label={`${value} ${label}`}>{n.toLocaleString()}</strong><span>{label}</span>
-    </div>
-  );
-}
+const FILE_STEPS = [
+  { label: "Choose your file", tone: "tTotal" },
+  { label: "Virus scan", tone: "tWait" },
+  { label: "Safe, ready to submit", tone: "tDone" },
+];
 
 export function Home() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  useEffect(() => { api<Stats>("/public/stats/").then(setStats).catch(() => setStats(null)); }, []);
-  const rate = stats && stats.total ? Math.round((stats.resolved / stats.total) * 100) : 0;
   const nav = useNavigate();
   const [ref, setRef] = useState("");
   function quickTrack(e: FormEvent) {
@@ -80,21 +53,19 @@ export function Home() {
               <input id="quick-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Reference number or CID" autoComplete="off" />
               <button type="submit" aria-label="Track and send me a code"><Icon name="right" size={20} /></button>
             </div>
-            {stats && (
-              <div className={css.glance} aria-labelledby="glance">
-                <div className={css.glanceHead}>
-                  <div><span className={css.kicker}>Complaints at a glance</span><h3 id="glance">What BICMA has received</h3></div>
-                  <span className={css.rate}><b>{rate}%</b> resolved</span>
-                </div>
-                <div className={css.stats}>
-                  <Stat label="Total" value={stats.total} tone="tTotal" />
-                  <Stat label="Resolved" value={stats.resolved} tone="tDone" />
-                  <Stat label="Pending" value={stats.pending} tone="tWait" />
-                </div>
-                <div className={css.bar} role="img" aria-label={`${rate} percent resolved`}><i style={{ width: `${rate}%` }} /></div>
-                {stats.not_within_mandate > 0 && <p className={css.note}>{stats.not_within_mandate} outside BICMA&apos;s jurisdiction, not counted above.</p>}
+            <div className={css.glance} aria-labelledby="glance">
+              <div className={css.glanceHead}>
+                <div><span className={css.kicker}>Safe uploads</span><h3 id="glance">How your files are checked</h3></div>
               </div>
-            )}
+              <ol className={css.stats}>
+                {FILE_STEPS.map((st, i) => (
+                  <li key={st.label} className={`${css.stat} ${css[st.tone]}`}>
+                    <strong aria-hidden="true">{i + 1}</strong><span>{st.label}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className={css.note}>Every file is scanned for viruses and harmful content before it is attached.</p>
+            </div>
           </form>
         </div>
         <svg className={css.wave} viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90V48C180 8 360 8 540 40s360 40 540 12 260-34 360-14V90Z" fill="#fcf6f1" /></svg>
@@ -120,7 +91,6 @@ export function Home() {
         <section className={css.ready} aria-labelledby="ready">
           <div className={css.readyHead}>
             <div><span className={css.kicker}>Get ready</span><h2 id="ready">Before you start</h2></div>
-            <Link to="/submit" className={css.readyBtn}><Icon name="plus" size={18} />Start complaint<Icon name="right" size={16} /></Link>
           </div>
           <ul className={css.readyGrid}>
             {READY.map((r, i) => (
@@ -138,7 +108,7 @@ export function Home() {
             <h2 id="how">How It Works</h2>
             <ol className={css.timeline}>
               <li><span className={css.num}>1</span><p>Submit your complaint and receive a reference number.</p></li>
-              <li><span className={css.num}>2</span><p>BICMA screens it and assigns it to the responsible division.</p></li>
+              <li><span className={css.num}>2</span><p>BICMA screens it and assigns it to the responsible team.</p></li>
               <li><span className={css.num}>3</span><p>Use your reference number to check its status at any time.</p></li>
             </ol>
           </section>

@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api";
 import { Field, StatusBadge, fmt } from "../../components/ui";
 import { Icon, type IconName } from "../../components/Icon";
+import { OtpBoxes } from "../../components/OtpBoxes";
 import { WalkingMascot } from "../../components/WalkingMascot";
 import { useToast } from "../../components/Toast";
 import { ScanBadge, useFileScan } from "../../components/FileScan";
@@ -42,6 +43,18 @@ function TrackSteps({ at }: { at: 1 | 2 }) {
   );
 }
 
+type SavedTrack = { reference: string; others: { reference: string }[] };  // no token: the server keeps a protected cookie for that
+const SAVE_KEY = "bicma-track";
+function readSaved(): SavedTrack | null {
+  try { const v = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? "null"); return v && typeof v.reference === "string" ? { reference: v.reference, others: Array.isArray(v.others) ? v.others.map((o: { reference?: string }) => ({ reference: String(o.reference ?? "") })).filter((o: { reference: string }) => o.reference) : [] } : null; } catch { return null; }
+}
+const writeSaved = (v: SavedTrack) => { try { sessionStorage.setItem(SAVE_KEY, JSON.stringify(v)); } catch { /* storage unavailable: a refresh then starts again */ } };
+const WAIT_KEY = "bicma-track-code";
+const readWaiting = () => { try { return sessionStorage.getItem(WAIT_KEY) ?? ""; } catch { return ""; } };
+const writeWaiting = (reference: string) => { try { sessionStorage.setItem(WAIT_KEY, reference); } catch { /* ignore */ } };
+const clearWaiting = () => { try { sessionStorage.removeItem(WAIT_KEY); } catch { /* ignore */ } };
+const clearSaved = () => { try { sessionStorage.removeItem(SAVE_KEY); } catch { /* nothing to clear */ } };
+
 export function Track() {
   const toast = useToast();
   const [preview, setPreview] = useState<TrackDocument | null>(null);
@@ -53,9 +66,21 @@ export function Track() {
   const [sp] = useSearchParams();
   // The "information needed" email links here with ?ref=<reference>&t=<secure token>.
   const pre = sp.get("ref") ?? (useLocation().state as { reference?: string } | null)?.reference ?? "";
-  const [token, setToken] = useState(sp.get("t") ?? "");
-  const [ref, setRef] = useState(pre);
+  // A refresh keeps the person where they were. Only the reference numbers are remembered for this browser tab (sessionStorage).
+  // The proof that the emailed code was entered is a protected cookie the server sets: this page never sees or stores a token,
+  // and none is sent in a request or a link. (The only token is the one in an email link, used once and then removed from the address.)
+  const saved = useRef(sp.get("t") ? null : readSaved()).current;
+  const waiting = useRef(sp.get("t") || sp.get("send") ? "" : readWaiting()).current;  // the code was emailed and the person is typing it in
+  const [token, setToken] = useState(sp.get("t") ?? "");  // from an email link only
+  const [ref, setRef] = useState(pre || saved?.reference || waiting || "");
   const [res, setRes] = useState<Tracked | null>(null);
+  const resultRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (res) {
+      resultRef.current?.focus({ preventScroll: true });
+      resultRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+    }
+  }, [res?.reference]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
@@ -65,18 +90,21 @@ export function Track() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Step 1 asks for a reference number or CID, step 2 for the 6-digit code emailed to the complainant.
-  const [step, setStep] = useState<"id" | "code">("id");
+  const [step, setStep] = useState<"id" | "code">(waiting && !saved ? "code" : "id");
   const [code, setCode] = useState("");
   const [notice, setNotice] = useState("");
-  const [others, setOthers] = useState<{ reference: string; token: string }[]>([]);
+  const [others, setOthers] = useState<{ reference: string }[]>(saved?.others ?? []);
 
   async function lookup(reference = ref, withToken = token) {
     setBusy(true); setErr(""); setRes(null);
-    try { setRes(await api<Tracked>("/public/track/", { json: { reference: reference.trim(), ...(withToken ? { token: withToken } : {}) } })); }
-    catch (x) { setErr((x as ApiError).message); if (withToken) setToken(""); }
+    try {
+      setRes(await api<Tracked>("/public/track/", { json: { reference: reference.trim(), ...(withToken ? { token: withToken } : {}) } }));
+      if (withToken) { setToken(""); history.replaceState(null, "", "/track"); }  // the link token has done its job: the server now holds the cookie
+    } catch (x) { setErr((x as ApiError).message); if (withToken) { setToken(""); clearSaved(); } }
     finally { setBusy(false); }
   }
-  useEffect(() => { if (pre && token) void lookup(pre, token); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pre && token) void lookup(pre, token); else if (saved) void lookup(saved.reference, ""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (res?.verified) writeSaved({ reference: res.reference, others }); else if (res) clearSaved(); }, [res?.reference, res?.verified, others]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming from the home page with ?send=1: go straight to the code step. Done once, even when React runs effects twice in development.
   const autoSent = useRef(false);
   useEffect(() => {
@@ -89,7 +117,7 @@ export function Track() {
     setBusy(true); setErr(""); setNotice(""); setRes(null);
     try {
       const r = await api<{ detail: string }>("/public/track/otp/", { json: { identifier: ref.trim() } });
-      setNotice(r.detail); setStep("code"); setCode("");
+      setNotice(r.detail); setStep("code"); setCode(""); writeWaiting(ref.trim());
     } catch (x) { setErr((x as ApiError).message); }
     finally { setBusy(false); }
   }
@@ -98,11 +126,11 @@ export function Track() {
     if (busy) return;
     setBusy(true); setErr("");
     try {
-      const r = await api<{ complaints: { reference: string; token: string }[] }>("/public/track/otp/verify/", { json: { identifier: ref.trim(), code: code.trim() } });
+      const r = await api<{ complaints: { reference: string }[] }>("/public/track/otp/verify/", { json: { identifier: ref.trim(), code: code.trim() } });
       const first = r.complaints[0];
       setOthers(r.complaints.length > 1 ? r.complaints : []);
-      setToken(first.token); setRef(first.reference); setStep("id"); setCode(""); setNotice("");
-      await lookup(first.reference, first.token);
+      setRef(first.reference); setStep("id"); setCode(""); setNotice(""); clearWaiting();
+      await lookup(first.reference, "");  // the server has set the cookie that proves the code was entered
     } catch (x) { setErr((x as ApiError).message); setBusy(false); }
   }
   // Additional information: shown newest first, ten at a time, so even 100 additions stay light.
@@ -116,13 +144,13 @@ export function Track() {
   const [extraBusy, setExtraBusy] = useState(false);
   const extraInput = useRef<HTMLInputElement>(null);
 
-  async function loadExtras(reference: string, withToken: string, offset = 0) {
+  async function loadExtras(reference: string, offset = 0) {
     try {
-      const r = await api<{ total: number; open: boolean; items: Extra[] }>("/public/track/additional/", { json: { reference, token: withToken, action: "list", offset } });
+      const r = await api<{ total: number; open: boolean; items: Extra[] }>("/public/track/additional/", { json: { reference, action: "list", offset } });
       setExtras((prev) => (offset ? [...prev, ...r.items] : r.items)); setExtraTotal(r.total); setExtraOpen(r.open);
     } catch { /* the complaint itself is still shown */ }
   }
-  useEffect(() => { if (res && token) void loadExtras(res.reference, token); else { setExtras([]); setExtraTotal(0); } }, [res?.reference, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (res?.verified) void loadExtras(res.reference); else { setExtras([]); setExtraTotal(0); } }, [res?.reference, res?.verified]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const extraScan = useFileScan(extraFiles);  // each chosen file is checked for viruses and harmful content straight away
   const replyScan = useFileScan(files);
@@ -131,37 +159,37 @@ export function Track() {
     if (extraBusy || !res || extraScan.blocked || extraScan.scanning) return;
     setExtraBusy(true); setExtraErr("");
     const fd = new FormData();
-    fd.append("reference", res.reference); fd.append("token", token); fd.append("message", extraText);
+    fd.append("reference", res.reference); fd.append("message", extraText);
     extraFiles.forEach((f) => fd.append("files", f));
     try {
       await api("/public/track/additional/", { form: fd });
       setExtraText(""); setExtraFiles([]); if (extraInput.current) extraInput.current.value = "";
       toast.success("Your additional information has been sent to BICMA.");
-      await loadExtras(res.reference, token);
+      await loadExtras(res.reference);
     } catch (x) { const m = x as ApiError; setExtraErr(m.message); }
     finally { setExtraBusy(false); }
   }
 
-  const startOver = () => { setStep("id"); setCode(""); setNotice(""); setErr(""); };
+  const startOver = () => { setStep("id"); setCode(""); setNotice(""); setErr(""); clearWaiting(); };
 
   async function sendReply(e: FormEvent) {
     e.preventDefault();
     if (sending || !res || replyScan.blocked || replyScan.scanning) return;
     setSending(true); setReplyErr("");
     const fd = new FormData();
-    fd.append("reference", res.reference); fd.append("token", token); fd.append("message", reply);
+    fd.append("reference", res.reference); fd.append("message", reply);
     files.forEach((f) => fd.append("files", f));
     try {
       await api("/public/track/reply/", { form: fd });
       setReply(""); setFiles([]); if (fileInput.current) fileInput.current.value = "";
       toast.success("Your reply and documents have been sent to BICMA.");
-      await lookup(res.reference, token);
+      await lookup(res.reference, "");
     } catch (x) { setReplyErr((x as ApiError).message); }
     finally { setSending(false); }
   }
 
   function documentUrl(document: TrackDocument) {
-    const query = new URLSearchParams({ reference: res!.reference, token });
+    const query = new URLSearchParams({ reference: res!.reference });
     return `/api/public/track/documents/${document.kind}/${document.id}/?${query}`;
   }
 
@@ -186,9 +214,9 @@ export function Track() {
       <header className={`track-hero${!res ? " track-entry-hero" : ""}`}>
         <span className="track-eyebrow"><Icon name="search" size={16} />BICMA COMPLAINT PORTAL</span>
         <h1>Track a complaint</h1>
-        <p>{step === "code" ? "Verify your email to securely view your complaint." : "Enter your reference number or CID. We will email a 6-digit code to the address on the complaint."}</p>
+        <p>{res ? "View your complaint’s status and progress." : step === "code" ? "Verify your email to securely view your complaint." : "Enter your reference number or CID. We will email a 6-digit code to the address on the complaint."}</p>
       </header>
-      {step === "id" ? (
+      {!res && (step === "id" ? (
         <form className="card track-search-card track-lookup-card" onSubmit={sendCode} aria-busy={busy} aria-labelledby="track-lookup-title">
           <TrackSteps at={1} />
           <div className="track-lookup-heading"><span className="track-lookup-icon"><Icon name="search" size={25} /></span><span className="tracking-eyebrow">STEP 1 OF 2 · FIND YOUR COMPLAINT</span><h2 id="track-lookup-title">Let’s find your complaint</h2><p>Use your complaint reference or the CID provided when you submitted it.</p></div>
@@ -209,7 +237,10 @@ export function Track() {
           </div>
           <div className="track-code-reference"><span>Reference number or CID</span><strong>{ref}</strong></div>
           {notice && <div id="track-code-notice" className="track-code-notice" role="status"><Icon name="inbox" size={20} /><p>{notice}</p></div>}
-          <Field label="6-digit code" required><input className="track-code-input" required inputMode="numeric" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="000000" autoComplete="one-time-code" autoFocus aria-invalid={!!err} aria-describedby={[notice && "track-code-notice", err && "track-error"].filter(Boolean).join(" ") || undefined} /></Field>
+          <div className="track-code-digits">
+            <p className="track-code-label">6-digit code <span className="req" aria-hidden="true">*</span></p>
+            <OtpBoxes value={code} onChange={setCode} label="6-digit code" focusFirst invalid={!!err} describedBy={[notice && "track-code-notice", err && "track-error"].filter(Boolean).join(" ") || undefined} />
+          </div>
           {err && <p id="track-error" className="error" role="alert">{err}</p>}
           <button type="submit" className="btn track-code-confirm" disabled={busy || code.length !== 6}><Icon name={busy ? "refresh" : "check"} />{busy ? "Checking…" : "Confirm code"}</button>
           <div className="track-code-actions">
@@ -219,12 +250,12 @@ export function Track() {
           </div>
           <p className="track-code-security"><Icon name="lock" size={14} />Your complaint details stay private.</p>
         </form>
-      )}
+      ))}
       {res && others.length > 1 && (
-        <p className="muted" role="group" aria-label="Your complaints">Your complaints: {others.map((o) => <button key={o.reference} type="button" className="btn secondary" disabled={o.reference === res.reference} onClick={() => { setToken(o.token); setRef(o.reference); void lookup(o.reference, o.token); }}>{o.reference}</button>)}</p>
+        <p className="muted" role="group" aria-label="Your complaints">Your complaints: {others.map((o) => <button key={o.reference} type="button" className="btn secondary" disabled={o.reference === res.reference} onClick={() => { setRef(o.reference); void lookup(o.reference, ""); }}>{o.reference}</button>)}</p>
       )}
       {res && stage && (
-        <section className="card tracking-result" aria-live="polite" aria-label="Complaint tracking result">
+        <section ref={resultRef} tabIndex={-1} className="card tracking-result" aria-live="polite" aria-label="Complaint tracking result" style={{ scrollMarginTop: 90 }}>
           <header className="tracking-result-header"><span className="icon-tile lg"><Icon name="complaint" size={26} /></span><div><span className="tracking-eyebrow">COMPLAINT REFERENCE</span><h2>{res.reference}</h2></div><StatusBadge value={res.public_status} label={res.public_status_display} /></header>
           <div className="tracking-progress"><h3>Complaint progress</h3>
           <WalkingMascot key={res.reference + res.public_status} stage={stage.index} done={stage.index >= 3} />
@@ -249,20 +280,18 @@ export function Track() {
               {!!res.details.documents.length && <div className="tracking-document-section"><h4>Documents submitted <span className="chip">{res.details.documents.length}</span></h4>{res.details.document_files ? documentList(res.details.document_files) : <p>{res.details.documents.join(", ")}</p>}</div>}
             </section>
           )}
-          {res.verified && token && (
+          {res.verified && (
             <div className="tracking-submitted tracking-additional">
               <h3><Icon name="plus" size={20} />Additional information {extraTotal > 0 && <span className="chip" style={{ marginLeft: 6 }}>{extraTotal}</span>}</h3>
               <p className="tracking-section-intro">Have something to add? Send an update or supporting documents to BICMA.</p>
               {extraOpen ? (
                 <form className="tracking-additional-form" onSubmit={addExtra}>
                   <Field label="Add information" hint="Anything new that helps BICMA with your complaint."><textarea rows={3} maxLength={5000} value={extraText} onChange={(e) => setExtraText(e.target.value)} /></Field>
-                  <div className="upload-send-row">
-                    <div className="tracking-compact-upload">
-                  <Field label="Upload documents" hint="Optional. You can choose several files (photos, PDF and similar).">
-                      <input ref={extraInput} type="file" multiple onChange={(e) => setExtraFiles(Array.from(e.target.files ?? []))} />
-                    </Field>
-                    </div>
+                  <div className="tracking-upload-panel">
+                    <label htmlFor="tracking-extra-documents">Upload documents <span>Optional</span></label>
+                    <input id="tracking-extra-documents" aria-describedby="tracking-extra-documents-hint" ref={extraInput} type="file" multiple onChange={(e) => setExtraFiles(Array.from(e.target.files ?? []))} />
                     <button type="submit" className="btn" disabled={extraBusy || extraScan.blocked || extraScan.scanning || (!extraText.trim() && !extraFiles.length)}><Icon name="send" />{extraBusy ? "Sending…" : extraScan.blocked ? "Remove the blocked file" : extraScan.scanning && extraFiles.length ? "Scanning…" : "Send to BICMA"}</button>
+                    <small id="tracking-extra-documents-hint">Choose one or more photos, PDFs, or other supporting documents.</small>
                   </div>
                   {extraFiles.length > 0 && <ul className="scan-list" aria-label="Files to send">{extraFiles.map((f, i) => <li key={`${f.name}-${i}`}><strong>{f.name}</strong><small>{Math.ceil(f.size / 1024)} KB</small><ScanBadge scan={extraScan.of(f)} /></li>)}</ul>}
                   {extraErr && <p className="error" role="alert">{extraErr}</p>}
@@ -278,7 +307,7 @@ export function Track() {
                   ))}
                 </ol>
               )}
-              {extras.length < extraTotal && <button type="button" className="btn secondary" onClick={() => loadExtras(res.reference, token, extras.length)}>Show older ({extraTotal - extras.length} more)</button>}
+              {extras.length < extraTotal && <button type="button" className="btn secondary" onClick={() => loadExtras(res.reference, extras.length)}>Show older ({extraTotal - extras.length} more)</button>}
             </div>
           )}
           {res.verified && !!res.messages?.length && (
@@ -312,6 +341,7 @@ export function Track() {
             <div><dt><Icon name="history" size={17} />Last updated</dt><dd><time dateTime={res.updated_at}>{fmt(res.updated_at)}</time></dd></div>
           </dl>
           <footer className="tracking-result-footer"><Icon name="help" size={18} /><span>Keep your reference number to check for updates.</span></footer>
+          <button type="button" className="track-code-link" onClick={() => { setRes(null); setToken(""); setOthers([]); clearSaved(); startOver(); }}>Track another complaint<Icon name="search" size={16} /></button>
         </section>
       )}
     </div>

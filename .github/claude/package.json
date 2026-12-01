@@ -1,0 +1,6 @@
+{
+  "name": "bicma-auto-fix-tools",
+  "private": true,
+  "description": "Tools the Security auto-fix workflow runs. The exact version and its checksums are locked in package-lock.json.",
+  "dependencies": { "@anthropic-ai/claude-code": "2.1.330" }
+}

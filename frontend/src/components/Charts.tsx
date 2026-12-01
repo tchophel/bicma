@@ -19,7 +19,7 @@ export function RankBars({ items }: { items: StatItem[] }) {
   const max = Math.max(1, ...items.map((i) => i.count));
   if (!items.length) return <EmptyState icon="chart">No data for these filters.</EmptyState>;
   return (
-    <ul className="rank-list insight-bars" tabIndex={0} aria-label="Complaints, scrollable list">
+    <ul className="rank-list insight-bars" aria-label="Complaints, scrollable list">
       {items.map((i) => {
         const pct = total ? Math.round((i.count / total) * 100) : 0;
         return (

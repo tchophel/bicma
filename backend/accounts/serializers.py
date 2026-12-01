@@ -1,6 +1,8 @@
 from django.contrib.auth.password_validation import validate_password
 import re
 
+from django.utils import timezone
+
 from rest_framework import serializers
 
 from .models import DIVISIONAL_ROLES, Division, Role, RoleDef, User, roles_with_base
@@ -53,7 +55,7 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            "id", "email", "employee_id", "cid", "designation", "first_name", "last_name", "phone", "role", "role_display", "base_role",
+            "id", "email", "employee_id", "cid", "designation", "date_of_birth", "date_of_appointment", "first_name", "last_name", "phone", "role", "role_display", "base_role",
             "division", "division_name", "is_active", "last_login", "profile_photo", "theme",
         ]
         read_only_fields = ["last_login", "theme"]
@@ -96,6 +98,24 @@ class UserWriteSerializer(UserSerializer):
         if qs.exists():
             raise serializers.ValidationError("A user with this Employee ID already exists.")
         return value
+
+    def _valid_date(self, value):
+        from core.utils import iso_date
+        value = (value or "").strip()
+        if not value:
+            return ""
+        iso = iso_date(value)
+        if not iso:
+            raise serializers.ValidationError("Enter a valid date.")
+        if iso > timezone.localdate().isoformat():
+            raise serializers.ValidationError("The date cannot be in the future.")
+        return iso
+
+    def validate_date_of_birth(self, value):
+        return self._valid_date(value)
+
+    def validate_date_of_appointment(self, value):
+        return self._valid_date(value)
 
     def validate_cid(self, value):
         value = (value or "").strip()

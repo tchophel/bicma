@@ -116,6 +116,7 @@ def run():
             f["fix"], f["fixed_in"] = b["fix"], b["fixed_in"]
     findings.sort(key=lambda f: (-RANK.get(f["severity"], 0), f["package"]))
     result = {"scanned_at": timezone.now().isoformat(), "packages": len(pkgs), "frontend_included": has_frontend, "findings": findings,
+              "checked": [{"name": n, "version": v, "ecosystem": e, "bad": (n, e) in {(f["package"], f["ecosystem"]) for f in findings}} for e, n, v in sorted(pkgs, key=lambda x: (x[0], x[1].lower()))],
               "counts": {s: sum(1 for f in findings if f["severity"] == s) for s in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")}}
     SystemConfiguration.objects.update_or_create(key=KEY, defaults={"value": json.dumps(result), "description": "Last dependency security scan"})
     return result

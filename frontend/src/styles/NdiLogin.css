@@ -5,12 +5,11 @@
 .ndi-close { position: absolute; top: 14px; right: 18px; border: 0; background: none; font-size: 28px; line-height: 1; color: #A1A0A0; cursor: pointer; }
 .ndi-title { margin: 0; font-size: 18px; font-weight: 600; color: #000; }
 .ndi-title span { color: #5AC994; }
-.ndi-qr-frame { border: 3px solid #5AC994; border-radius: 22px; padding: 14px; background: #fff; line-height: 0; }
-.ndi-qr-frame img { width: 190px; height: 190px; image-rendering: pixelated; }
+.ndi-qr-frame { border: 3px solid #5AC994; border-radius: 20px; padding: 14px; background: #fff; line-height: 0; }
+.ndi-qr-frame img { width: 190px; height: 190px; }
 .ndi-open { display: flex; align-items: center; justify-content: center; width: min(300px, 100%); height: 50px; border: 0; border-radius: 8px; background: #5AC994; color: #fff; font: 600 16px "Inter", system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 .ndi-or { display: flex; align-items: center; gap: 12px; width: 100%; color: #A1A0A0; font-size: 14px; }
 .ndi-or::before, .ndi-or::after { content: ""; flex: 1; height: 1px; background: #cfcfcf; }
-.ndi-status { margin: -14px 0 0; color: #A1A0A0; font-size: 14px; }
 .ndi-message { display: grid; gap: 14px; justify-items: center; }
 .ndi-steps { margin: 0; padding: 0 0 0 22px; list-style: decimal; text-align: left; color: #A1A0A0; display: grid; gap: 10px; max-width: 420px; }
 .ndi-steps img { vertical-align: middle; margin: 0 2px; }
@@ -19,10 +18,11 @@
 .ndi-video:hover path { fill: #5AC994; }
 .ndi-download { margin: 0; color: #A1A0A0; }
 .ndi-download strong { color: #5AC994; font-weight: 700; }
-.ndi-stores { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: -20px; }
-.ndi-store { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-radius: 8px; background: #000; color: #fff; text-decoration: none; text-align: left; font-size: 18px; font-weight: 500; line-height: 1.1; }
+.ndi-stores { display: flex; gap: clamp(6px, 2vw, 14px); justify-content: center; flex-wrap: nowrap; margin-top: -20px; }
+.ndi-store { display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; min-width: 0; white-space: nowrap; font-size: clamp(12px, 4.2vw, 18px); gap: .45em; height: 2.55em; padding: 0 .78em; border-radius: 8px; background: #000; color: #fff; text-decoration: none; text-align: left; font-weight: 500; line-height: 1.1; }
+.ndi-store svg { height: 1.45em; width: auto; flex: none; }
 .ndi-store span { display: grid; }
-.ndi-store small { font-size: 9px; font-weight: 400; letter-spacing: .02em; }
+.ndi-store small { font-size: .5em; font-weight: 400; letter-spacing: .02em; }
 .ndi-support-title { margin: 0 0 -20px; color: #5AC994; font-size: 16px; font-weight: 600; }
 .ndi-support { margin: 0; display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; font-size: 14px; }
 .ndi-support a { display: inline-flex; align-items: center; gap: 8px; color: #000; text-decoration: none; }

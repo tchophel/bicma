@@ -124,6 +124,9 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 if not DEBUG:
     SECURE_HSTS_SECONDS = 31536000
+    # these cover the sub-domains of this site's own address only; "preload" just marks the header (nothing is submitted anywhere)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get("DJANGO_HSTS_SUBDOMAINS", "1") == "1"
+    SECURE_HSTS_PRELOAD = os.environ.get("DJANGO_HSTS_PRELOAD", "1") == "1"
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = os.environ.get("DJANGO_SSL_REDIRECT", "1") == "1"
 
@@ -132,8 +135,14 @@ BCRS_API_URL = os.environ.get("BCRS_API_URL", "")
 BCRS_API_METHOD = os.environ.get("BCRS_API_METHOD", "GET")
 BCRS_AUTH_HEADER = os.environ.get("BCRS_AUTH_HEADER", "Authorization")
 BCRS_API_TOKEN = os.environ.get("BCRS_API_TOKEN", "")
-# ZESt (employee directory): only reachability is checked until its API details are known.
+# ZESt (employee directory): the Create user form fills the name, designation, phone, email and division from an Employee ID.
+# ZEST_API_URL takes {empId} (or {eid}) as the placeholder. See core/zest.py for every setting.
 ZEST_API_URL = os.environ.get("ZEST_API_URL", "")
+ZEST_API_METHOD = os.environ.get("ZEST_API_METHOD", "GET")
+ZEST_TOKEN_URL = os.environ.get("ZEST_TOKEN_URL", "")  # OAuth2 client credentials, like BCRS; or use ZEST_API_TOKEN below
+ZEST_CLIENT_ID = os.environ.get("ZEST_CLIENT_ID", "")
+ZEST_CLIENT_SECRET = os.environ.get("ZEST_CLIENT_SECRET", "")
+ZEST_FIELD_MAP = os.environ.get("ZEST_FIELD_MAP", "")  # optional JSON: where each value sits in the response
 ZEST_AUTH_HEADER = os.environ.get("ZEST_AUTH_HEADER", "Authorization")
 ZEST_API_TOKEN = os.environ.get("ZEST_API_TOKEN", "")
 BCRS_TOKEN_URL = os.environ.get("BCRS_TOKEN_URL", "")
@@ -166,9 +175,12 @@ NDI = {
     "CLIENT_SECRET": (os.environ.get("NDI_API_CLIENT_SECRET") or ""),
     "GRANT_TYPE": (os.environ.get("NDI_API_GRANT_TYPE") or "client_credentials"),
     "FOUNDATIONAL_ID_CRED_DEF_ID": (os.environ.get("NDI_FOUNDATIONAL_ID_CRED_DEF_ID")
-                                    or "https://schema.ngotag.com/schemas/fb675203-b317-4675-a657-be7f5d1d57fb"),
-    "LOGIN_ATTRIBUTES": ["ID Number", "Full Name"],
+                                    or "https://schema.ngotag.com/schemas/bd7094f3-abda-406e-a1c4-d2de7ad9cc3d"),
+    "SCHEMA_NAME": (os.environ.get("NDI_SCHEMA_NAME") or "Employee ID"),  # exact schema name of the credential holding the attributes below
+    "LOGIN_ATTRIBUTES": ["EID", "Date of Birth", "Date of Appointment"],
     "PROOF_TTL_SECONDS": int((os.environ.get("NDI_PROOF_TTL_SECONDS") or "300")),
+    # 1 = the Date of Birth and Date of Appointment in the wallet must match the ones on the account (when the account has them)
+    "REQUIRE_DATES": (os.environ.get("NDI_REQUIRE_DATES") or "1") == "1",
 }
 
 

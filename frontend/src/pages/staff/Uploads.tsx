@@ -116,7 +116,7 @@ export function Uploads() {
           <label><span>Search</span><div className="search-wrap"><Icon name="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="File name or complaint reference" /></div></label>
           <label><span>Visibility</span><select value={vis} onChange={(e) => { setVis(e.target.value); setPage(1); }}><option value="">All</option><option value="public">Shared with complainant</option><option value="internal">Internal</option></select></label>
         </div>
-        <div className="table-wrap uploads-table-scroll" role="region" aria-label="All documents, scroll left and right to see all columns" tabIndex={0}><table>
+        <div className="table-wrap uploads-table-scroll" role="region" aria-label="All documents, scroll left and right to see all columns"><table>
           <thead><tr><th>File</th><th>Size</th><th>Complaint</th><th>Uploaded by</th><th>Visibility</th><th>File safety</th><th>Date</th><th>Actions</th></tr></thead>
           <tbody>
             {data?.results.map((a) => (

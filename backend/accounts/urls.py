@@ -27,6 +27,7 @@ urlpatterns = [
     path("divisions/", views.DivisionListView.as_view()),
     path("admin/permissions/", views.RolePermissionsView.as_view()),
     path("admin/users/cid-lookup/", views.StaffCidLookupView.as_view()),
+    path("admin/users/employee-lookup/", views.StaffEmployeeLookupView.as_view()),
     path("admin/divisions/register-focals/", views.RegisterFocalsView.as_view()),
     path("admin/", include(router.urls)),
 ]

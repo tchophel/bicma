@@ -47,9 +47,9 @@
 .scan-config { display: grid; gap: 8px; margin: 4px 0; }
 .scan-config label { display: grid; gap: 3px; font-size: .85rem; font-weight: 600; }
 .scan-config input { font-weight: 400; }
-.scan-items summary { cursor: pointer; font-weight: 600; }
-.scan-items ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 320px; overflow: auto; display: grid; gap: 8px; }
-.scan-items code { font-size: .8rem; word-break: break-all; }
+.scan-items summary, .scan-packages summary { cursor: pointer; font-weight: 600; }
+.scan-items ul, .scan-packages ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 320px; overflow: auto; display: grid; gap: 8px; }
+.scan-items code, .scan-packages code { font-size: .8rem; word-break: break-all; }
 .scan-how { display: block; margin-top: 2px; color: #3d4a4a; }
 
 /* Settings workspace */
@@ -101,8 +101,8 @@
 .scan-card-actions { flex-wrap: wrap; gap: 10px; padding-top: 12px; border-top: 1px solid var(--c-border); font-size: .72rem; }
 .scan-card-actions a { color: var(--c-primary-dark); text-underline-offset: 3px; }
 .scan-card .linklike { font-size: .72rem; }
-.scan-items { font-size: .76rem; padding: 12px; border-radius: 8px; background: #faf8f5; }
-.scan-items summary { line-height: 1.6; }
+.scan-items, .scan-packages { font-size: .76rem; padding: 12px; border-radius: 8px; background: #faf8f5; }
+.scan-items summary, .scan-packages summary { line-height: 1.6; }
 .scan-items li { padding: 10px 0; border-bottom: 1px solid var(--c-border); line-height: 1.7; }
 .scan-config { background: #faf8f5; padding: 12px; border-radius: 8px; min-width: 0; }
 .scan-config input { width: 100%; box-sizing: border-box; min-width: 0; }
@@ -140,3 +140,20 @@
 .storage-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr auto; gap: 12px; align-items: center; }
 .storage-meter { height: 10px; border-radius: 6px; background: #efe8e0; overflow: hidden; } .storage-meter i { display: block; height: 100%; background: var(--c-primary); }
 @media (max-width: 650px) { .storage-row { grid-template-columns: 1fr auto; } .storage-meter { grid-column: 1 / -1; order: 3; } }
+
+/* Packages checked: a vulnerable one is red */
+.scan-packages ul { display: block; max-height: 280px; }
+.scan-packages li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; font-size: .82rem; }
+.scan-packages li.pkg-bad { background: #fde7e4; color: #b3261e; border: 1px solid #f3b9b3; font-weight: 600; }
+.scan-packages li small { color: var(--c-muted); }
+.scan-packages li .badge { margin-left: auto; }
+
+/* Emergency banner: security problems found */
+.scan-emergency { position: relative; display: flex; align-items: center; gap: 16px; margin: 14px 0; padding: 18px 20px; border-radius: 14px; background: linear-gradient(135deg, #b3120b, #e11d2e); color: #fff; box-shadow: 0 10px 26px rgb(179 18 11 / 35%); border: 2px solid #ffd5d1; animation: scanEmergency 1.6s ease-in-out infinite; }
+.scan-emergency strong { display: block; font-size: 1.05rem; letter-spacing: .06em; text-transform: uppercase; }
+.scan-emergency p { margin: 4px 0 6px; font-size: .95rem; font-weight: 600; color: #fff; }
+.scan-emergency small { display: block; font-size: .8rem; line-height: 1.5; color: #ffe3e0; }
+.scan-emergency-icon { display: grid; place-items: center; flex-shrink: 0; width: 50px; height: 50px; border-radius: 50%; background: #fff; color: #d1121f; animation: scanSiren 1s ease-in-out infinite; }
+@keyframes scanEmergency { 0%, 100% { box-shadow: 0 10px 26px rgb(179 18 11 / 35%), 0 0 0 0 rgb(225 29 46 / 55%); } 50% { box-shadow: 0 10px 26px rgb(179 18 11 / 35%), 0 0 0 10px rgb(225 29 46 / 0%); } }
+@keyframes scanSiren { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .scan-emergency, .scan-emergency-icon { animation: none; } }

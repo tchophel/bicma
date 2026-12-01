@@ -93,11 +93,11 @@ SPECS = [
     # ---- IID
     ("iid", ["internet"], [_prov("isp", "Name of ISP", True), _t("customer_id", "Customer service identification number provided by the ISP", True)], [], True),
     ("iid", ["cable"], [_prov("cable_provider", "Name of cable service provider", True, provider_type="Cable TV operator")], [], True),
-    ("iid", ["rural", "communication"], [_prov("operator", "Concerned telecom operator (can be both)", True)], [], True),
+    ("iid", ["rural", "communication"], [_ops("operator", "Concerned telecom operator", True, hint="At least one; both operators may be selected.")], [], True),
     ("iid", ["data", "cent"], [_prov("operator", "Concerned data center operators", True), _t("operator_contact", "Contact number of operators")], [], True),
     ("iid", ["tariff"], [_prov("provider", "Name of the concerned service provider", True)], [], True),
-    ("iid", ["coverage", "rural"], [_prov("operator", "Specify the telecom operator", True)], [], True),
-    ("iid", ["network", "rural"], [_prov("operator", "Specify the telecom operator", True)], [], True),
+    ("iid", ["coverage", "rural"], [_ops("operator", "Concerned telecom operator", True, hint="At least one; both operators may be selected.")], [], True),
+    ("iid", ["network", "rural"], [_ops("operator", "Concerned telecom operator", True, hint="At least one; both operators may be selected.")], [], True),
     ("iid", ["mso"], [_prov("mso", "Concerned MSO", True)], [], True),
     # ---- MCD
     ("mcd", ["journalist"], [
@@ -177,6 +177,7 @@ def spec_for(category):
     d, words, fields, docs, has_description = best
     if d == "mcd" and "reality" in words:
         fields = _with_reality_shows(fields)
+    fields = _with_languages(fields)
     geo = d == "std" or (d == "iid" and "rural" in words and ("coverage" in words or "network" in words))
     extra = [dict(x) for x in docs]
     if d in ("std", "iid"):
@@ -242,6 +243,20 @@ def reality_shows():
     from core.models import SystemConfiguration
     raw = SystemConfiguration.get("reality_shows", "") or ""
     return list(dict.fromkeys(x.strip() for x in raw.splitlines() if x.strip()))[:200]
+
+
+def _with_languages(fields):
+    """"Language of the content" lists the active languages in Master data > Languages (the built-in list if none exist)."""
+    if not any(f["key"] == "language" for f in fields):
+        return fields
+    import copy
+    from core.models import ContentLanguage
+    names = list(ContentLanguage.objects.filter(is_active=True).values_list("name", flat=True))
+    fields = copy.deepcopy(fields)
+    for f in fields:
+        if f["key"] == "language":
+            f["options"] = names or LANGUAGES
+    return fields
 
 
 def _with_reality_shows(fields):

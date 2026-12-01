@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from accounts.models import Division, Role
 from core import formspecs
-from core.models import Category, Dzongkhag, Outcome, Priority, Provider, ProviderType, Subcategory
+from core.models import Gewog, Category, Dzongkhag, Outcome, Priority, Provider, ProviderType, Subcategory
 
 # Bhutan's bounding box: the geo-coordinate of an issue must fall inside it
 BHUTAN_LAT = (26.69, 28.33)
@@ -22,6 +22,7 @@ CREATE_FIELDS = [
     "remedy_sought", "website_or_social", "additional_info", "declaration_accepted", "date_received",
     "concerned_frequency", "geo_latitude", "geo_longitude", "publication_date", "publication_url", "nature_of_complaint",
     "agency_name", "present_address", "complaining_for", "other_party_name", "authorised_to_act", "details",
+    "gewog", "location_detail", "issue_dzongkhag", "issue_gewog", "issue_location_detail",
 ]
 PHONE_RE = re.compile(r"^(\+975)?\d{8}$")
 CID_RE = re.compile(r"^\d{11}$")
@@ -34,6 +35,9 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
     provider = serializers.PrimaryKeyRelatedField(queryset=Provider.objects.filter(is_active=True), required=False, allow_null=True)
     provider_type = serializers.PrimaryKeyRelatedField(queryset=ProviderType.objects.filter(is_active=True), required=False, allow_null=True)
     dzongkhag = serializers.PrimaryKeyRelatedField(queryset=Dzongkhag.objects.filter(is_active=True), required=False, allow_null=True)
+    gewog = serializers.PrimaryKeyRelatedField(queryset=Gewog.objects.filter(is_active=True), required=False, allow_null=True)
+    issue_dzongkhag = serializers.PrimaryKeyRelatedField(queryset=Dzongkhag.objects.filter(is_active=True), required=False, allow_null=True)
+    issue_gewog = serializers.PrimaryKeyRelatedField(queryset=Gewog.objects.filter(is_active=True), required=False, allow_null=True)
     confirm_duplicate = serializers.BooleanField(required=False, default=False, write_only=True)
 
     class Meta:
@@ -93,6 +97,12 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
                     errors["declaration_accepted"] = "You must accept the declaration."
             if ident["location"]:
                 need("dzongkhag", "Select a Dzongkhag.")
+                need("gewog", "Select a Gewog.")
+            if spec["geo"]:  # the issue's own location: Dzongkhag and Gewog, and (on the public portal) a pin placed by hand on the map
+                need("issue_dzongkhag", "Select the Dzongkhag where the issue is.")
+                need("issue_gewog", "Select the Gewog where the issue is.")
+                if not offline and (attrs.get("geo_latitude") is None or attrs.get("geo_longitude") is None):
+                    errors["geo_latitude"] = "Click the place of the issue on the map."
             if ident["present_address"]:
                 need("present_address", "Enter the present address.")
             if ident["complaining_for"]:
@@ -143,6 +153,9 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
                     errors["provider"] = "Select the service provider, or choose Other / Not listed and type its name."
             if attrs.get("already_complained") and not attrs.get("provider_reference"):
                 errors["provider_reference"] = "Enter the provider's reference number."
+        for gew, dz, label in (("gewog", "dzongkhag", "Gewog"), ("issue_gewog", "issue_dzongkhag", "Gewog")):
+            if attrs.get(gew) and attrs.get(dz) and attrs[gew].dzongkhag_id != attrs[dz].pk:
+                errors[gew] = f"This {label} is not in the selected Dzongkhag."
         errors.update(formspecs.validate_custom(attrs.get("category"), attrs.get("details")))  # questions added in the form builder
         if errors:
             raise serializers.ValidationError(errors)
@@ -235,11 +248,12 @@ class ComplaintListSerializer(serializers.ModelSerializer):
     can_refer = serializers.SerializerMethodField()
     awaiting = serializers.SerializerMethodField()
     resolved_by = serializers.SerializerMethodField()
+    viewed = serializers.BooleanField(read_only=True, default=True)  # has the signed-in person opened it (set by the list view)
 
     class Meta:
         model = Complaint
         fields = [
-            "id", "reference", "subject", "channel", "category", "category_name", "division", "division_name",
+            "id", "reference", "subject", "channel", "viewed", "category", "category_name", "division", "division_name",
             "assigned_to", "assigned_to_name", "internal_status", "internal_status_display", "public_status",
             "complainant_name", "dzongkhag", "dzongkhag_name", "provider_name", "priority", "priority_name",
             "resolution_due_at", "sla_state", "confidential", "created_at", "resolved_at", "closed_at", "can_assign", "can_refer", "awaiting", "resolved_by",
@@ -331,6 +345,9 @@ class ComplaintDetailSerializer(ComplaintListSerializer):
     provider_type_name = serializers.CharField(source="provider_type.name", read_only=True, default=None)
     outcome_name = serializers.CharField(source="outcome.name", read_only=True, default=None)
     suggested_division_name = serializers.CharField(source="suggested_division.name", read_only=True, default=None)
+    gewog_name = serializers.CharField(source="gewog.name", read_only=True, default=None)
+    issue_dzongkhag_name = serializers.CharField(source="issue_dzongkhag.name", read_only=True, default=None)
+    issue_gewog_name = serializers.CharField(source="issue_gewog.name", read_only=True, default=None)
     registered_by_name = serializers.SerializerMethodField()
     status_history = StatusHistorySerializer(many=True, read_only=True)
     messages = serializers.SerializerMethodField()
@@ -353,6 +370,7 @@ class ComplaintDetailSerializer(ComplaintListSerializer):
             "additional_info", "declaration_accepted", "date_received", "suggested_division", "suggested_division_name",
             "concerned_frequency", "geo_latitude", "geo_longitude", "publication_date", "publication_url", "nature_of_complaint",
             "authority_referred_to", "referral_date", "agency_name", "present_address", "complaining_for", "other_party_name", "authorised_to_act",
+            "gewog", "gewog_name", "location_detail", "issue_dzongkhag", "issue_dzongkhag_name", "issue_gewog", "issue_gewog_name", "issue_location_detail",
             "details", "details_display", "form_division", "confidential_case", "response_due_at", "first_response_at", "resolved_at", "closed_at",
             "investigation_findings", "action_taken", "recommendation", "outcome", "outcome_name", "closure_reason",
             "registered_by_name", "updated_at", "version", "paused", "status_history", "messages", "follow_ups", "provider_contact_email", "attachments",

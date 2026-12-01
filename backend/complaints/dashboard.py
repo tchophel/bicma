@@ -97,3 +97,20 @@ class DashboardView(APIView):
         data["recent"] = ComplaintListSerializer(qs.select_related("category", "division", "assigned_to", "provider", "priority", "dzongkhag")[:8],
                                                  many=True, context={"request": request}).data
         return Response(data)
+
+
+class DashboardMapView(APIView):
+    """Every complaint the person may see that has a marked place, for the Dashboard map (same filters as the Dashboard)."""
+    LIMIT = 2000
+
+    def get(self, request):
+        user = request.user
+        base = Complaint.objects.visible_to(user).exclude(internal_status=S.DRAFT)
+        qs = apply_filters(base, {k: v for k, v in request.query_params.items() if k != "scope"}, user)
+        rows = qs.filter(geo_latitude__isnull=False, geo_longitude__isnull=False).select_related("category", "issue_dzongkhag", "issue_gewog").order_by("-created_at")
+        places = [{
+            "id": str(c.id), "reference": c.reference, "lat": float(c.geo_latitude), "lng": float(c.geo_longitude),
+            "status": c.get_internal_status_display(), "category": c.category.name if c.category else "",
+            "place": ", ".join(x for x in (c.issue_gewog.name if c.issue_gewog else "", c.issue_dzongkhag.name if c.issue_dzongkhag else "") if x),
+        } for c in rows[:self.LIMIT]]
+        return Response({"places": places, "total": qs.count(), "marked": rows.count()})

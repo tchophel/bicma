@@ -1,4 +1,5 @@
 .auth-feedback { position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center; padding: 20px; pointer-events: none; background: rgb(12 35 70 / 35%); backdrop-filter: blur(5px); }
+.auth-feedback { pointer-events: auto; }
 .auth-feedback-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 44px; max-width: calc(100vw - 40px); box-sizing: border-box; background: linear-gradient(145deg, #eb7825, #9f4e15); border: 1px solid #ffa768; border-radius: 24px; box-shadow: 0 20px 80px rgb(30 25 20 / 18%); animation: auth-feedback-in .25s ease-out; text-align: center; }
 /* SVG motion replaces platform-dependent emoji. */
 .auth-feedback-animation { position: relative; display: grid; place-items: center; width: 104px; height: 104px; margin-bottom: 10px; color: #fff4bd; }
@@ -15,8 +16,6 @@
 @keyframes auth-halo { from { transform: scale(.7); opacity: 0; } 35% { opacity: 1; } to { transform: scale(1.12); opacity: 1; } }
 .auth-feedback-card strong { font-size: 1.4rem; color: #fff; }
 .auth-feedback-card > span:last-of-type { font-size: .88rem; color: #fceee4; }
-.auth-feedback-card button { pointer-events: auto; position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: #fceee4; font-size: 22px; cursor: pointer; }
-.auth-feedback-card button:hover { background: rgb(255 255 255 / 15%); }
 @keyframes auth-feedback-in { from { opacity: 0; transform: translateY(8px) scale(.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .auth-feedback-card { animation: none; } }
 
@@ -40,4 +39,55 @@
   opacity: .1;
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+
+.auth-feedback-wave { display: block; width: 132px; height: 132px; margin-bottom: 4px; object-fit: contain; }
+.auth-feedback-card.logout { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; }
+.auth-feedback-card.logout .auth-feedback-wave,
+.auth-feedback-card.logout strong { grid-area: 1 / 1; }
+.auth-feedback-card.logout strong { z-index: 0; font-size: clamp(1.4rem, 6vw, 2rem); }
+.auth-feedback-card.logout .auth-feedback-wave { position: relative; z-index: 1; }
+.auth-feedback-progress { width: 120px; color: #e3faff; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.auth-feedback-progress-track { height: 4px; margin-top: 5px; border-radius: 4px; background: rgb(255 255 255 / 20%); overflow: hidden; }
+.auth-feedback-progress-track > div { height: 100%; border-radius: inherit; background: #bcefff; }
+.auth-feedback-card.login .auth-feedback-wave { width: 104px; height: 104px; }
+
+/* A water droplet follows the circular edge. */
+.auth-feedback-card {
+  width: min(300px, calc(100vw - 40px));
+  aspect-ratio: 1;
+  padding: 38px 26px;
+  border: 0;
+  border-radius: 50%;
+  justify-content: center;
+  background: transparent;
+}
+.auth-feedback-orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+.auth-feedback-orbit-percent { fill: #e3faff; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #9f4e15; stroke-width: 3px; }
+.auth-feedback-droplet {
+  transform-origin: 150px 150px;
+  transition: transform 25ms linear;
+  filter: drop-shadow(0 0 3px #8ee5ff);
+}
+.auth-feedback-card::before {
+  inset: 3px;
+  width: auto;
+  height: auto;
+  border-radius: 50%;
+  background: url('/bicma-logo.png') center / 75% no-repeat, linear-gradient(145deg, #eb7825, #9f4e15);
+  background-blend-mode: soft-light;
+  opacity: 1;
+  transform: none;
+}
+@keyframes auth-edge-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .auth-feedback-droplet { transition: none; }
 }

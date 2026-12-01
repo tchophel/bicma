@@ -111,3 +111,15 @@
   .complaints-results tbody tr, .complaints-results .ref-link { transition: none; }
 }
 @media (max-width: 700px) { .complaints-page > .page-head { padding: 20px 18px; border-radius: 18px; } .complaints-page > .page-head .btn { width: 100%; justify-content: center; } }
+
+/* Complaints this person has not opened yet: tinted row, bold reference and a dot */
+.complaints-results tbody tr.row-unviewed { background: #fff6e8; box-shadow: inset 4px 0 0 #f58220; }
+.complaints-results tbody tr.row-unviewed .ref-link { font-weight: 800; }
+.complaints-results tbody tr.row-unviewed .ref-link::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #f58220; vertical-align: middle; }
+.complaints-results tbody tr.row-unviewed.row-active { background: #fff3e6; }
+
+/* Previous / Next above the list as well as below it */
+.complaints-page .pager-buttons { display: flex; align-items: center; gap: 10px; }
+.complaints-page .pager-top .btn { min-height: 38px; font-size: .85rem; background: #fff; border-color: #ebddd3; color: #804c26; }
+.complaints-page .pager-top .complaints-page-number { color: var(--c-muted); font-size: .85rem; white-space: nowrap; }
+@media (max-width: 700px) { .complaints-page .pager-top { width: 100%; } .complaints-page .pager-top .pager-buttons { justify-content: space-between; } }

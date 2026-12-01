@@ -49,3 +49,32 @@
   .catpick-option { padding: 12px 10px; }
   .catpick-button { font-size: 1rem; }
 }
+
+/* ---- Redesign: card-style picker ---- */
+div.catpick button.catpick-button { gap: 12px; padding: 10px 14px 10px 10px; min-height: 60px; border: 1.5px solid #e6d6c5; border-radius: 14px; background: linear-gradient(180deg, #fff, #fffaf4); box-shadow: 0 1px 2px rgb(70 43 18 / 6%); transition: border-color .15s, box-shadow .15s, transform .15s; }
+div.catpick button.catpick-button:hover { border-color: #f0a35c; box-shadow: 0 4px 14px rgb(245 130 32 / 14%); }
+div.catpick button.catpick-button[aria-expanded="true"] { border-color: #f58220; box-shadow: 0 0 0 4px rgb(245 130 32 / 16%); }
+div.catpick button.catpick-button > svg { display: none; }
+.catpick-button-icon { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 11px; background: #fff1e2; color: #d9601a; }
+.catpick-button-text { flex: 1; min-width: 0; text-align: left; font-weight: 700; font-size: .98rem; color: #3b2615; }
+.catpick-button-text.catpick-placeholder { font-weight: 500; color: var(--c-muted); }
+.catpick-button-chev { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; background: #f7efe6; color: #8a5a30; transition: transform .2s, background .15s; }
+.catpick-button-chev svg { transform: rotate(90deg); }
+div.catpick button.catpick-button[aria-expanded="true"] .catpick-button-chev { transform: rotate(180deg); background: #ffe3c7; }
+div.catpick .catpick-panel { margin-top: 10px; border: 1.5px solid #f0dcc6; border-radius: 16px; box-shadow: 0 14px 34px rgb(70 43 18 / 14%); animation: catpickIn .16s ease-out; }
+@keyframes catpickIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+div.catpick .catpick-option { border-radius: 12px; border: 1.5px solid transparent; transition: background .12s, border-color .12s; }
+div.catpick .catpick-option.active { background: #fff6ec; border-color: #f7d3ae; }
+div.catpick .catpick-option.chosen { background: #fff1e2; border-color: #f58220; }
+div.catpick .catpick-option-copy > span { font-size: .92rem; color: #3b2615; }
+.catpick-hot { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fde7e4; color: #b3261e; font-style: normal; font-size: .64rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; vertical-align: middle; }
+div.catpick .catpick-about { display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid #f3dcc3; border-left: 4px solid #f58220; background: linear-gradient(135deg, #fff8ef, #fff); color: #4a3320; font-size: .85rem; line-height: 1.6; animation: catpickIn .2s ease-out; }
+.catpick-about-icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: #ffe6cc; color: #c9560f; }
+.catpick-about strong { display: block; margin-bottom: 2px; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: #c9560f; }
+.catpick-about p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { div.catpick .catpick-panel, div.catpick .catpick-about { animation: none; } }
+
+/* Public form: the category description sits beside the selector, in the same row */
+.catpick-aside { align-self: end; }
+div.catpick.catpick-aside .catpick-about { margin-top: 0; }
+@media (max-width: 640px) { .catpick-aside { align-self: stretch; } }

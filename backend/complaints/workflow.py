@@ -17,7 +17,7 @@ def allowed_actions(user, c, perms=None):
     st = c.internal_status
     head = user.base_role in HEAD_OR_ADMIN and _in_division(user, c)
     officer = user.base_role == Role.INVESTIGATOR and c.assigned_to_id == user.pk
-    joined = user.base_role == Role.INVESTIGATOR and _in_division(user, c) and c.joined_officers.filter(pk=user.pk).exists()
+    joined = user.base_role == Role.INVESTIGATOR and c.joined_officers.filter(pk=user.pk).exists()  # may come from any division
     handler = head or officer
     triage_role = user.base_role in (Role.FOCAL, Role.INVESTIGATOR, Role.SUPER_ADMIN) and _in_division(user, c)
     structural = {

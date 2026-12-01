@@ -10,6 +10,7 @@ newly finds issues. Address and credentials are typed into Settings (.env works 
   OWASP ZAP      ZAP_URL, ZAP_TARGET (the address ZAP scanned), ZAP_API_KEY
 """
 import base64
+import logging
 import json
 import os
 import urllib.error
@@ -19,6 +20,8 @@ import urllib.request
 from django.utils import timezone
 
 from .models import SystemConfiguration
+
+log = logging.getLogger(__name__)
 
 CHECKS = [
     ("dependencies", "Dependency vulnerabilities", "Known vulnerabilities in the packages the system is built from (OSV database)."),
@@ -91,11 +94,31 @@ def _json(url, headers=None):
     return json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=20).read())
 
 
+def _dependency_items(findings):
+    """One line per vulnerability, with the fix written out, in the same form as the SonarQube and server-settings lists."""
+    items = []
+    for f in findings:
+        pkg = f"{f['package']} {f['version']}"
+        if f["fixed_in"]:
+            how = (f"Upgrade {f['package']} from {f['version']} to {f['fixed_in']} or later (one upgrade fixes every issue in this package): {f['fix']}. "
+                   f"Then run the tests and rebuild the images.")
+            verdict = "auto"  # the Solve button opens a pull request that makes this upgrade
+        else:
+            how = (f"No fixed version of {f['package']} has been published yet. Read the advisory, then either avoid the affected feature, "
+                   f"replace the package, or accept the risk until a fix is released.")
+            verdict = "decide"
+        extra = f" ({', '.join(f['aliases'])})" if f.get("aliases") else ""
+        items.append({"verdict": verdict, "how": how, "severity": f["severity"], "type": "DEPENDENCY", "file": f"{pkg} · {f['ecosystem']}", "line": 0,
+                      "message": f"{f['id']}{extra}: {f['summary'] or 'Known vulnerability'}", "rule": f["id"], "link": f"https://osv.dev/vulnerability/{f['id']}"})
+    return items
+
+
 def _dependencies():
     from . import depscan
     r = depscan.run()
     n = len(r["findings"])
-    return {"state": "issues" if n else "ok", "counts": r["counts"], "link": "",
+    return {"state": "issues" if n else "ok", "counts": r["counts"], "link": "", "items": _dependency_items(r["findings"]),
+            "packages": r.get("checked", []),
             "summary": f"{n} known {'vulnerability' if n == 1 else 'vulnerabilities'} in {r['packages']} packages" if n else f"No known vulnerabilities in {r['packages']} packages"}
 
 
@@ -174,17 +197,41 @@ def _zap():
             "summary": f"{counts.get('High', 0)} high, {counts.get('Medium', 0)} medium, {counts.get('Low', 0)} low alerts"}
 
 
-def _django():
-    """Run Django's `check --deploy` against the live settings. Warnings here are real configuration weaknesses."""
+_DEPLOY_CHECK = (
+    "import json, django; django.setup()\n"
+    "from django.core.checks import run_checks\n"
+    "print(json.dumps([[m.id, m.level, m.msg, m.hint or ''] for m in run_checks(include_deployment_checks=True) if m.level >= 30 and not m.is_silenced()]))"
+)
+
+
+def _deploy_messages():
+    """Django's deployment check as [(id, level, message, hint)]. A development server (DJANGO_DEBUG=1) is not what goes live, so there
+    the check is run again the way the deployed server runs (DJANGO_DEBUG=0): it then reports the real settings, not development ones."""
+    from django.conf import settings
+    if settings.DEBUG:
+        import json
+        import os
+        import subprocess
+        import sys
+        try:
+            out = subprocess.run([sys.executable, "-c", _DEPLOY_CHECK], env={**os.environ, "DJANGO_DEBUG": "0"}, capture_output=True, text=True, timeout=60, check=True)
+            return [tuple(m) for m in json.loads(out.stdout.strip().splitlines()[-1])], True
+        except Exception:  # could not run the production profile: fall back to the live (development) settings
+            log.warning("Could not run the deployment check in production mode")
     from django.core.checks import run_checks
-    msgs = run_checks(include_deployment_checks=True)
-    msgs = [m for m in msgs if m.level >= 30 and not m.is_silenced()]  # warnings and errors only
-    counts = {"errors": sum(m.level >= 40 for m in msgs), "warnings": sum(m.level < 40 for m in msgs)}
-    items = [{"verdict": "decide", "how": (m.hint or "See the Django deployment checklist."), "severity": "CRITICAL" if m.level >= 40 else "MAJOR", "type": "SETTING",
-              "file": "config/settings.py", "line": 0, "message": m.msg, "rule": m.id, "link": ""} for m in msgs]
+    return [(m.id, m.level, m.msg, m.hint or "") for m in run_checks(include_deployment_checks=True) if m.level >= 30 and not m.is_silenced()], False
+
+
+def _django():
+    """Django's `check --deploy`, judged the way the deployed server runs. Warnings here are real configuration weaknesses."""
+    msgs, production_profile = _deploy_messages()
+    counts = {"errors": sum(m[1] >= 40 for m in msgs), "warnings": sum(m[1] < 40 for m in msgs)}
+    items = [{"verdict": "decide", "how": (m[3] or "See the Django deployment checklist."), "severity": "CRITICAL" if m[1] >= 40 else "MAJOR", "type": "SETTING",
+              "file": "config/settings.py", "line": 0, "message": m[2], "rule": m[0], "link": ""} for m in msgs]
     n = len(msgs)
+    note = " (checked as the deployed server runs, with debug off)" if production_profile else ""
     return {"state": "issues" if n else "ok", "counts": counts, "link": "", "items": items,
-            "summary": f"{n} server setting{'s' if n != 1 else ''} to fix" if n else "Server settings pass Django's deployment check"}
+            "summary": (f"{n} server setting{'s' if n != 1 else ''} to fix" if n else "Server settings pass Django's deployment check") + note}
 
 
 def _headers():
@@ -215,20 +262,48 @@ def _headers():
             "summary": f"{n} security header problem{'s' if n != 1 else ''} on {url}" if n else f"All the standard security headers are present on {url}"}
 
 
+GITHUB_ALERTS = {
+    "secrets": ("Secret scanning alerts", "secret-scanning", "Secret scanning alerts: Read"),
+    "dependabot": ("Dependabot alerts", "dependabot", "Dependabot alerts: Read"),
+    "code": ("Code scanning alerts", "code-scanning", "Code scanning alerts: Read"),
+}
+
+
+def _github_fix(label, code, repo):
+    """Plain-language steps for an alert type GitHub would not show, written from the answer GitHub gave."""
+    title, _, perm = GITHUB_ALERTS[label]
+    settings_page = f"https://github.com/{repo}/settings/security_analysis"
+    if code == 401:
+        how = "GitHub does not accept the access token (wrong, expired or revoked). Create a new token and save it under Edit settings."
+        link = "https://github.com/settings/personal-access-tokens"
+    elif code == 404:
+        how = (f"{title} are not switched on for this repository, or the repository name is wrong. Open the repository's Settings > Code security "
+               f"and turn the feature on (private repositories may need GitHub Code Security / Secret Protection), then check again.")
+        link = settings_page
+    else:  # 403 and anything else: the token is not allowed to read them
+        how = (f"The token is not allowed to read {title.lower()}. Create a fine-grained token for this repository with the permission \"{perm}\" "
+               f"(or a classic token with the security_events scope), save it under Edit settings, and check again. "
+               f"If it still fails, make sure the feature is switched on in the repository's Settings > Code security.")
+        link = "https://github.com/settings/personal-access-tokens"
+    return {"verdict": "decide", "how": how, "severity": "MAJOR", "type": "ACCESS", "file": title, "line": 0,
+            "message": f"GitHub answered {code}, so these alerts cannot be checked yet.", "rule": f"github-{label}-{code}", "link": link}
+
+
 def _github():
     h = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {_env('GITHUB_TOKEN')}", "X-GitHub-Api-Version": "2022-11-28"}
     repo = _env("GITHUB_REPO")
-    counts, notes = {}, []
-    for label, path in (("secrets", "secret-scanning"), ("dependabot", "dependabot"), ("code", "code-scanning")):
+    counts, notes, items = {}, [], []
+    for label, (_, path, _) in GITHUB_ALERTS.items():
         try:
             counts[label] = len(_json(f"https://api.github.com/repos/{repo}/{path}/alerts?state=open&per_page=100", h))
         except urllib.error.HTTPError as exc:  # 404/403 = feature off or token lacks permission
             notes.append(f"{label} alerts unavailable (GitHub answered {exc.code})")
+            items.append(_github_fix(label, exc.code, repo))
     if not counts:
-        return {"state": "error", "counts": {}, "link": "", "summary": "; ".join(notes)}
+        return {"state": "error", "counts": {}, "link": "", "items": items, "summary": "; ".join(notes)}
     total = sum(counts.values())
     text = f"{counts.get('secrets', 0)} exposed secrets, {counts.get('dependabot', 0)} dependency alerts, {counts.get('code', 0)} code alerts"
-    return {"state": "issues" if total else "ok", "counts": counts, "link": f"https://github.com/{repo}/security",
+    return {"state": "issues" if total else "ok", "counts": counts, "link": f"https://github.com/{repo}/security", "items": items,
             "summary": text + (f" ({'; '.join(notes)})" if notes else "")}
 
 

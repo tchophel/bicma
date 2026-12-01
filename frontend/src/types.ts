@@ -9,6 +9,7 @@ export interface User {
   email: string;
   employee_id: string | null;
   cid: string | null;
+  date_of_birth?: string; date_of_appointment?: string;  // YYYY-MM-DD, from the employee directory
   designation: string;
   phone: string;
   theme?: string;
@@ -27,6 +28,7 @@ export interface Subcategory { id: string; name: string; is_active?: boolean; ca
 export interface Category {
   id: string; name: string; is_active: boolean; subcategories: Subcategory[]; extra_fields?: FormField[];
   default_division: string | null; urban_division: string | null; rural_division: string | null; default_priority: string | null; description?: string; form?: CategoryForm | null;
+  popularity?: number;  // 1 = the category complaints are filed under most often
 }
 export interface FormWhen { key?: string; equals?: string; includes?: string; all?: FormWhen[] }  // `all`: every listed condition must hold
 export interface FormField { key: string; label: string; type: "text" | "textarea" | "date" | "select" | "yesno" | "checks" | "provider" | "provider_checks"; required: boolean; options?: string[]; when?: FormWhen; past?: boolean; provider_type?: string; hint?: string }
@@ -44,6 +46,7 @@ export interface Named { id: string; name: string }
 export interface Meta {
   divisions: { id: string; name: string }[];
   dzongkhags: { id: string; name: string }[];
+  gewogs: { id: string; name: string; dzongkhag: string }[];
   categories: Category[];
   channels: { value: string; label: string }[];
   provider_types: Named[];
@@ -60,6 +63,7 @@ export interface Page<T> { count: number; next: string | null; previous: string 
 export interface ComplaintRow {
   id: string;
   resolved_by?: { name: string; action: string } | null;
+  viewed?: boolean;  // false until the signed-in person has opened it
   awaiting?: { role: string; names: string[]; returned: boolean } | null;
   resolved_at?: string | null; closed_at?: string | null;
   can_assign?: boolean;
@@ -78,6 +82,7 @@ export interface ComplaintRow {
   complainant_name: string;
   dzongkhag: string | null;
   dzongkhag_name: string | null;
+  gewog_name?: string | null; location_detail?: string; issue_dzongkhag_name?: string | null; issue_gewog_name?: string | null; issue_location_detail?: string; geo_latitude?: string | number | null; geo_longitude?: string | number | null;
   provider_name: string;
   priority: string | null;
   priority_name: string | null;

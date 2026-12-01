@@ -2,4 +2,9 @@
 .otp-box { width: 48px; height: 58px; padding: 0 !important; text-align: center; font-size: 1.5rem; font-weight: 700; border: 1.5px solid var(--c-border); border-radius: 10px; background: var(--c-surface); color: var(--c-text); caret-color: var(--c-primary); }
 .otp-box:focus { outline: none; border-color: var(--c-primary); box-shadow: 0 0 0 3px var(--c-primary-soft); }
 .otp-box.invalid { border-color: var(--c-accent); }
+.otp-box-slot { display: block; min-width: 0; animation: otp-arrive .4s both; }
+.otp-box.filled { animation: otp-pop .28s ease-out; }
+@keyframes otp-arrive { from { opacity: 0; transform: translateY(14px) scale(.85); } 65% { opacity: 1; transform: translateY(-4px) scale(1.04); } to { opacity: 1; transform: none; } }
+@keyframes otp-pop { 0% { transform: scale(.9); } 55% { transform: translateY(-5px) scale(1.08); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .otp-box-slot, .otp-box.filled { animation: none; } }
 @media (max-width: 380px) { .otp-boxes { gap: 6px; } .otp-box { width: 40px; height: 52px; } }

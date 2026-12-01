@@ -16,6 +16,7 @@ import re
 import socket
 import struct
 import zipfile
+import zlib
 
 from django.conf import settings
 
@@ -29,7 +30,9 @@ OLE_EXT = {"doc", "xls", "ppt"}
 BAD_ZIP_PARTS = ("vbaproject.bin", "/macros/", "/activex/", "/embeddings/")
 BAD_ZIP_ENDS = (".exe", ".dll", ".js", ".vbs", ".bat", ".cmd", ".ps1", ".scr", ".jar", ".com", ".msi")
 PDF_DANGER = (b"/JavaScript", b"/JS", b"/Launch", b"/EmbeddedFile", b"/RichMedia", b"/SubmitForm", b"/ImportData")
-SCRIPT_MARKS = (b"<script", b"<?php", b"<%", b"javascript:", b"<iframe", b"onerror=")
+# Long, specific patterns only: a short one such as "<%" turns up by chance inside compressed picture data (a megabyte of it is
+# practically certain to contain any 2-byte sequence), which refused harmless screenshots.
+SCRIPT_RE = re.compile(rb"<script|<\?php|<%@|javascript:|<iframe|onerror\s*=", re.IGNORECASE)
 MAX_ZIP_RATIO, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES = 100, 300 * 1024 * 1024, 5000
 
 
@@ -76,14 +79,60 @@ def _check_image(ext, data):
             im.load()
     except Exception:
         raise Unsafe("the image is damaged or not a valid picture")
-    low = data.lower()
-    if any(m in low for m in SCRIPT_MARKS):
+    if SCRIPT_RE.search(_image_text(ext, data)):
         raise Unsafe("the image contains hidden script code")
 
 
+def _image_text(ext, data):
+    """The parts of a picture where text can hide: its metadata (comments, text chunks, EXIF) and anything stuck on after the
+    end of the picture. The compressed pixel data is not text and is not searched."""
+    out = []
+    if ext == "png":
+        pos = 8
+        while pos + 12 <= len(data):
+            size = struct.unpack(">I", data[pos:pos + 4])[0]
+            kind, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + size]
+            pos += 12 + size
+            if kind == b"IDAT" or kind == b"iCCP":  # pixels and the colour profile are binary, not text
+                continue
+            out.append(body)
+            if kind in (b"zTXt", b"iTXt"):  # compressed text: look inside it too (bounded, so it cannot be a bomb)
+                for skip in range(0, min(len(body), 90)):
+                    try:
+                        out.append(zlib.decompressobj().decompress(body[skip:], 1_000_000))
+                        break
+                    except zlib.error:
+                        continue
+            if kind == b"IEND":
+                out.append(data[pos:])  # anything after the end of the picture
+                break
+        else:
+            out.append(data[pos:])
+    else:  # JPEG
+        pos = 2
+        while pos + 4 <= len(data) and data[pos] == 0xFF:
+            marker = data[pos + 1]
+            if marker == 0xDA:  # start of the picture data
+                break
+            if marker == 0xFF or 0xD0 <= marker <= 0xD8 or marker == 0x01:
+                pos += 1 if marker == 0xFF else 2
+                continue
+            size = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+            seg = data[pos + 4:pos + 2 + size]
+            if not seg.startswith(b"ICC_PROFILE"):
+                out.append(seg)
+            pos += 2 + size
+        end = data.rfind(b"\xff\xd9")
+        out.append(data[end + 2:] if end >= 0 else b"")  # anything after the end of the picture
+    return b"\n".join(out)
+
+
 def _check_pdf(data):
+    outside = re.sub(rb"stream\r?\n.*?endstream", b"stream endstream", data, flags=re.DOTALL)  # not inside compressed page data
     for mark in PDF_DANGER:
-        if re.search(re.escape(mark) + rb"(?![A-Za-z])", data):
+        # "/JS" is only three characters and turns up by chance in a big file's compressed data, so it is looked for outside streams
+        text = outside if len(mark) <= 4 else data
+        if re.search(re.escape(mark) + rb"(?![A-Za-z])", text):
             raise Unsafe("the PDF contains active content (scripts or programs)")
 
 

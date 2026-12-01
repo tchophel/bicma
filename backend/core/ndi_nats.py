@@ -93,8 +93,11 @@ def persist(thread_id, payload):
         return
     if _is_validated(payload):
         rec.status = "verified"
-        rec.cid = str(_find_attr(payload, "ID Number") or "")[:64]
-        rec.full_name = str(_find_attr(payload, "Full Name") or "")[:200]
+        # The wallet discloses the staff Employee ID (EID). It is kept in the `cid` column, which now holds that identifier.
+        rec.cid = str(_find_attr(payload, "EID") or "").strip()[:64]
+        from .utils import iso_date
+        rec.birth_date = iso_date(_find_attr(payload, "Date of Birth"))
+        rec.appointment_date = iso_date(_find_attr(payload, "Date of Appointment"))
         rec.holder_did = str(payload.get("relationship_did") or payload.get("connection_id") or payload.get("holder_did") or "")[:200]
     elif any(s in json.dumps(payload).lower() for s in ("abandoned", "rejected", "declined", "failed")):
         rec.status = "failed"

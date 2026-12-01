@@ -53,3 +53,11 @@
 /* admin: tick the Dzongkhags a provider serves */
 .multi-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; max-height: 190px; overflow: auto; padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
 .multi-pick label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+
+/* Under the Employee ID: what the automatic directory lookup did */
+.lookup-note { display: block; margin-top: 5px; font-size: .78rem; font-weight: 600; color: var(--c-muted); }
+.lookup-note.busy { color: var(--c-muted); animation: lookupPulse 1.2s ease-in-out infinite; }
+.lookup-note.ok { color: #1f6b3a; }
+.lookup-note.warn { color: #9a5a00; }
+@keyframes lookupPulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .lookup-note.busy { animation: none; } }

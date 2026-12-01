@@ -10,6 +10,7 @@ import { useToast } from "../../components/Toast";
 import { AuditLogs } from "./AuditLogs";
 import { ApiStatus } from "../../components/ApiStatus";
 import "../../styles/MasterTheme.css";
+import { focusOnMount } from "../../components/focus";
 
 type Kind = "audit" | "api" | "email" | "sms";
 const TABS: { key: Kind; label: string }[] = [
@@ -75,7 +76,7 @@ function LogTable({ kind }: { kind: "api" | "email" | "sms" }) {
     <>
       <div className="card filter-bar" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
         <label><span>Search</span><div className="search-wrap"><Icon name="search" /><input value={q} onChange={(e) => reset(() => setQ(e.target.value))} placeholder={kind === "api" ? "Address or error" : "Recipient, subject or case"} /></div></label>
-        {kind === "api" && <label><span>API</span><select value={service} onChange={(e) => reset(() => setService(e.target.value))}><option value="">All</option><option value="dcrc">DCRC (citizen details)</option><option value="zest">ZESt</option></select></label>}
+        {kind === "api" && <label><span>API</span><select value={service} onChange={(e) => reset(() => setService(e.target.value))}><option value="">All</option><option value="dcrc">DCRC (citizen details)</option><option value="zest">ZESt</option><option value="ndi">Bhutan NDI</option></select></label>}
         <label><span>Result</span>
           <select value={result} onChange={(e) => reset(() => setResult(e.target.value))}>
             <option value="">All</option>
@@ -86,7 +87,7 @@ function LogTable({ kind }: { kind: "api" | "email" | "sms" }) {
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       {kind === "sms" && !loading && data?.count === 0 && <p className="notice"><Icon name="help" size={18} /> SMS is a later phase, so nothing has been sent yet. Messages will appear here once an SMS gateway is connected.</p>}
-      <div className="table-wrap"><table>
+      <div className="table-wrap logs-table-scroll" role="region" aria-label="Log entries, scroll left and right to see all columns"><table>
         <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>
           {data?.results.map((r) => kind === "api" ? (
@@ -102,7 +103,7 @@ function LogTable({ kind }: { kind: "api" | "email" | "sms" }) {
           <form onSubmit={(e) => { e.preventDefault(); void resend(fixing, address.trim()); }}>
             <p className="muted">The email “{String(fixing.subject)}” could not be sent{fixing.error ? ` (${String(fixing.error)})` : ""}. Fix the address and it is sent again straight away. The corrected address is saved on the case.</p>
             {fixErr && <p className="error" role="alert">{fixErr}</p>}
-            <Field label="Send to (email address)" required><input type="email" required autoFocus value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+            <Field label="Send to (email address)" required><input type="email" required ref={focusOnMount} value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
             <button type="submit" className="btn" disabled={working !== null || !address.trim()}><Icon name="send" />{working ? "Sending…" : "Save and send again"}</button>
           </form>
         )}

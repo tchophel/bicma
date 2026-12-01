@@ -1,4 +1,4 @@
-from rest_framework import viewsets
+from rest_framework import mixins, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,8 +12,8 @@ from rest_framework.decorators import action
 
 from .models import (
     ApiLog, EmailLog, NotificationLog, SmsLog,
-    AuditLog, Category, ClosureReason, Dzongkhag, Notification, Outcome, Priority,
-    FormQuestion, Provider, ProviderType, Subcategory, SystemConfiguration,
+    AuditLog, Category, ClosureReason, ContentLanguage, Dzongkhag, Gewog, Notification, Outcome, Priority,
+    FormQuestion, Provider, ProviderType, ReceivingChannel, Subcategory, SystemConfiguration,
 )
 from .serializers import (
     AuditLogSerializer, CategorySerializer, DzongkhagSerializer, FormQuestionSerializer, SubcategorySerializer,
@@ -44,11 +44,21 @@ class MetaView(APIView):
     def get(self, request):
         cats = Category.objects.filter(is_active=True).select_related("default_division").prefetch_related("subcategories")
         dzongkhags = Dzongkhag.objects.filter(is_active=True)
+        categories = CategorySerializer(cats, many=True).data
+        # Rank 1 = the category complaints are filed under most often. A rank, not a count, so no figures are exposed.
+        from django.db.models import Count
+        from complaints.models import Complaint, InternalStatus
+        used = dict(Complaint.objects.exclude(internal_status=InternalStatus.DRAFT).values_list("category").annotate(n=Count("id")))
+        order = sorted(categories, key=lambda c: (-used.get(c["id"], 0), c["name"].lower()))
+        for rank, c in enumerate(order, 1):
+            c["popularity"] = rank
         return Response({
             "dzongkhags": [
                 {"id": d.id, "name": d.name}
                 for d in dzongkhags
             ],
+            "gewogs": [{"id": g["id"], "name": g["name"], "dzongkhag": g["dzongkhag_id"]}
+                       for g in Gewog.objects.filter(is_active=True, dzongkhag__is_active=True).values("id", "name", "dzongkhag_id")],
             "divisions": list(Division.objects.filter(is_active=True).values("id", "name")),
             "declaration_text": SystemConfiguration.get("declaration_text", DEFAULT_DECLARATION),
             "limits": __import__("core.limits", fromlist=["get_limits"]).get_limits(),
@@ -58,11 +68,8 @@ class MetaView(APIView):
             "priorities": list(Priority.objects.filter(is_active=True).values("id", "name", "response_days", "resolution_days")),
             "outcomes": list(Outcome.objects.filter(is_active=True).values("id", "name")),
             "closure_reasons": list(ClosureReason.objects.filter(is_active=True).values("id", "name")),
-            "categories": CategorySerializer(cats, many=True).data,
-            "channels": [
-                {"value": v, "label": l} for v, l in __import__("complaints.models", fromlist=["Channel"]).Channel.choices
-                if v != "portal"
-            ],
+            "categories": categories,
+            "channels": [{"value": c, "label": n} for c, n in ReceivingChannel.objects.filter(is_active=True, is_system=False).values_list("code", "name")],
         })
 
 
@@ -124,6 +131,42 @@ class DzongkhagAdminViewSet(AuditedModelViewSet):
     queryset = Dzongkhag.objects.all()
     serializer_class = DzongkhagSerializer
     entity_type = "dzongkhag"
+
+
+class ReceivingChannelAdminViewSet(AuditedModelViewSet):
+    """Master data > Channels: the ways a complaint can reach BICMA. The name is chosen; the code kept on complaints is made from it."""
+    queryset = ReceivingChannel.objects.all()
+    entity_type = "channel"
+
+    def get_serializer_class(self):
+        from django.utils.text import slugify
+        from rest_framework import serializers as drf
+
+        class Ser(drf.ModelSerializer):
+            class Meta:
+                model = ReceivingChannel
+                fields = ["id", "name", "code", "is_active", "is_system"]
+                read_only_fields = ["code", "is_system"]
+
+            def validate_name(self, value):
+                value = " ".join(value.split())
+                if ReceivingChannel.objects.filter(name__iexact=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
+                    raise drf.ValidationError("A channel with this name already exists.")
+                return value
+
+            def validate_is_active(self, value):
+                if not value and self.instance is not None and self.instance.is_system:
+                    raise drf.ValidationError("The public portal cannot be switched off.")
+                return value
+
+            def create(self, validated):
+                base = slugify(validated["name"]).replace("-", "_")[:18] or "channel"
+                code, n = base, 2
+                while ReceivingChannel.objects.filter(code=code).exists():
+                    code, n = f"{base[:16]}_{n}", n + 1
+                return ReceivingChannel.objects.create(code=code, **validated)
+
+        return Ser
 
 
 class NotificationListView(APIView):
@@ -279,6 +322,16 @@ class SecurityChecksConfigView(APIView):
         return Response({"checks": secscan.overview()})
 
 
+class ActiveStatusFilter:
+    """?status=active or ?status=inactive on the master lists, so paging counts only the rows that are shown."""
+
+    def filter_queryset(self, request, queryset, view):
+        wanted = request.query_params.get("status")
+        if wanted in ("active", "inactive"):
+            queryset = queryset.filter(is_active=(wanted == "active"))
+        return queryset
+
+
 def _master(model, fields, entity, search=("name",)):
     from rest_framework import serializers as drf
     from rest_framework.filters import SearchFilter
@@ -287,7 +340,7 @@ def _master(model, fields, entity, search=("name",)):
         "Meta": type("Meta", (), {"model": model, "fields": ["id", *fields, "is_active"]})})
     return type(f"{model.__name__}AdminViewSet", (AuditedModelViewSet,), {
         "queryset": model.objects.all(), "serializer_class": ser, "entity_type": entity,
-        "filter_backends": [SearchFilter], "search_fields": list(search)})
+        "filter_backends": [SearchFilter, ActiveStatusFilter], "search_fields": list(search)})
 
 
 ProviderTypeAdminViewSet = _master(ProviderType, ["name"], "provider_type")
@@ -295,10 +348,12 @@ ProviderAdminViewSet = _master(Provider, ["name", "provider_type", "licence_numb
 PriorityAdminViewSet = _master(Priority, ["name", "rank", "response_days", "resolution_days"], "priority")
 OutcomeAdminViewSet = _master(Outcome, ["name"], "outcome")
 ClosureReasonAdminViewSet = _master(ClosureReason, ["name"], "closure_reason")
+ContentLanguageAdminViewSet = _master(ContentLanguage, ["name"], "content_language")
+GewogAdminViewSet = _master(Gewog, ["name", "dzongkhag"], "gewog")
 
 
 class FormQuestionAdminViewSet(AuditedModelViewSet):
-    """Administrator: questions added to each division's complaint form. Switched off, never deleted."""
+    """Administrator: questions added to each division's complaint form. Switched off or deleted."""
 
     serializer_class = FormQuestionSerializer
     entity_type = "form_question"
@@ -309,6 +364,14 @@ class FormQuestionAdminViewSet(AuditedModelViewSet):
         if parse_uuid(p.get("division")):
             qs = qs.filter(division_id=parse_uuid(p.get("division")))
         return qs.order_by("division__name", "position", "created_at")
+
+    def destroy(self, request, *args, **kwargs):
+        """Remove a question for good (it can also just be switched off). Answers already given stay with their complaints."""
+        q = self.get_object()
+        pk, detail = q.pk, {"label": q.label, "kind": q.kind, "division": q.division.name}
+        q.delete()
+        audit.log(request, "form_question.delete", entity_type="form_question", entity_id=pk, detail=detail)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def perform_create(self, serializer):
         last = FormQuestion.objects.filter(division=serializer.validated_data["division"]).order_by("-position").values_list("position", flat=True).first()
@@ -331,7 +394,7 @@ class LogListView(APIView):
         qs = model.objects.all()
         p = request.query_params
         if kind == "api":
-            if p.get("service") in ("dcrc", "zest"):
+            if p.get("service") in ("dcrc", "zest", "ndi"):
                 qs = qs.filter(service=p["service"])
             if p.get("result") == "errors":
                 qs = qs.filter(Q(status__gte=400) | Q(status=0))

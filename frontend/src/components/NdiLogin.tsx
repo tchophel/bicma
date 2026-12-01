@@ -5,13 +5,14 @@ import type { User } from "../types";
 import { Loader } from "./Loader";
 import "../styles/NdiLogin.css";
 
-interface Start { threadId: string; deepLinkURL: string; qr: string; expiresIn: number }
-interface Poll { status: "pending" | "verified" | "failed" | "expired" | "no_account"; detail?: string; user?: User }
+interface Start { threadId: string; deepLinkURL: string; qr: string; expiresIn: number; resumed?: boolean }
+interface Poll { status: "pending" | "verified" | "failed" | "expired" | "no_account" | "mismatch"; detail?: string; user?: User }
 
 // Official Bhutan NDI links. The video guide and store pages are the NDI defaults: replace with the exact tutorial / app URLs if GovTech gives them.
-const VIDEO_GUIDE = "https://www.youtube.com/results?search_query=Bhutan+NDI+wallet";
+const VIDEO_GUIDE = "https://www.youtube.com/@BhutanNDI/playlists";
 const PLAY_STORE = "https://play.google.com/store/search?q=Bhutan%20NDI&c=apps";
 const APP_STORE = "https://apps.apple.com/us/search?term=Bhutan%20NDI";
+const PENDING = "ndi-pending"; // {threadId, until}: lets the page pick the sign-in up again after the phone's browser was paused or reloaded while the wallet was open
 const isMobile = () => typeof window !== "undefined" && window.matchMedia("(max-width: 700px), (pointer: coarse)").matches;
 
 const Title = ({ children }: { children: ReactNode }) => <h2 className="ndi-title">{children}</h2>;
@@ -28,28 +29,56 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
 
   const begin = useCallback(async () => {
     stop(); setMessage(""); setStart(null); setStarting(true); setOpen(true);
-    try { setStart(await api<Start>("/auth/ndi/start/", { json: { remember_me: rememberMe } })); }
+    try {
+      const st = await api<Start>("/auth/ndi/start/", { json: { remember_me: rememberMe } });
+      sessionStorage.setItem(PENDING, JSON.stringify({ threadId: st.threadId, until: Date.now() + st.expiresIn * 1000 }));
+      setStart(st);
+    }
     catch (x) { setOpen(false); onError((x as ApiError).message); }
     finally { setStarting(false); }
   }, [onError, stop]);
 
+  // Come back from the phone's wallet app: pick up a sign-in that was started before the browser was paused or reloaded.
+  useEffect(() => {
+    try {
+      const p = JSON.parse(sessionStorage.getItem(PENDING) ?? "null") as { threadId: string; until: number } | null;
+      if (p && p.until > Date.now()) { setStart({ threadId: p.threadId, deepLinkURL: "", qr: "", expiresIn: (p.until - Date.now()) / 1000, resumed: true }); setOpen(true); }
+      else sessionStorage.removeItem(PENDING);
+    } catch { sessionStorage.removeItem(PENDING); }
+  }, []);
+
+  const pollNow = useRef<() => void>(() => {});
   useEffect(() => {
     if (!open || !start) return;
     const until = Date.now() + start.expiresIn * 1000;
+    let running = false;
     const poll = async () => {
+      if (running) return;
+      running = true; window.clearTimeout(timer.current);
       try {
         const r = await api<Poll>(`/auth/ndi/status/?threadId=${encodeURIComponent(start.threadId)}`);
-        if (r.status === "verified" && r.user) { stop(); setOpen(false); await acceptUser(r.user); return; }
-        if (r.status !== "pending") { setMessage(r.detail ?? "Sign-in did not complete."); return; }
-      } catch (x) { setMessage((x as ApiError).message); return; }
-      if (Date.now() > until) { setMessage("This sign-in request has expired."); return; }
+        if (r.status === "verified" && r.user) { stop(); sessionStorage.removeItem(PENDING); setOpen(false); await acceptUser(r.user); return; }
+        if (r.status !== "pending") { sessionStorage.removeItem(PENDING); setMessage(r.detail ?? "Sign-in did not complete."); return; }
+      } catch (x) { sessionStorage.removeItem(PENDING); setMessage((x as ApiError).message); return; }
+      finally { running = false; }
+      if (Date.now() > until) { sessionStorage.removeItem(PENDING); setMessage("This sign-in request has expired."); return; }
       timer.current = window.setTimeout(poll, 2000);
     };
-    timer.current = window.setTimeout(poll, 2000);
-    return stop;
+    pollNow.current = poll;
+    timer.current = window.setTimeout(poll, start.resumed ? 0 : 2000);
+    return () => { stop(); pollNow.current = () => {}; };
   }, [open, start, acceptUser, stop]);
 
-  const close = () => { stop(); setOpen(false); };
+  // Back on the page (after approving in the wallet app): check straight away instead of waiting for the paused timer.
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === "visible") pollNow.current(); };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("pageshow", back);
+    window.addEventListener("focus", back);
+    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("pageshow", back); window.removeEventListener("focus", back); };
+  }, []);
+
+  const close = () => { stop(); sessionStorage.removeItem(PENDING); setOpen(false); };
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = dialog.current;
@@ -61,34 +90,33 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
   return (
     <>
       <button type="button" className="ndi-btn" onClick={begin} disabled={starting}>
-        <img src="/ndi-logo.png" alt="" width={34} height={34} />
-        <span>Login with Bhutan NDI</span>
+        <img src="/ButtonNDILogo.svg" alt="" width={34} height={34} />
+        <span>Continue with Bhutan NDI</span>
       </button>
-      <dialog ref={dialog} className="ndi-popup" aria-label="Login with Bhutan NDI"
+      <dialog ref={dialog} className="ndi-popup" aria-label="Continue with Bhutan NDI"
         onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === dialog.current) close(); }}>
         {open && (
           <div className="ndi-card">
             <button type="button" className="ndi-close" aria-label="Close" onClick={close}>×</button>
             {mobile
-              ? <Title>Login with <span>Bhutan NDI</span> Wallet</Title>
+              ? <Title>Continue with <span>Bhutan NDI</span> Wallet</Title>
               : <Title>Scan with <span>Bhutan NDI</span> Wallet</Title>}
-            {!start && !message && <Loader label="Preparing your sign-in" />}
-            {mobile && start && !message && (
+            {(!start || start.resumed) && !message && <Loader label={start ? "Checking your sign-in" : "Preparing your sign-in"} />}
+            {mobile && start && !start.resumed && !message && (
               <>
-                <a className="ndi-open" href={start.deepLinkURL}>Open Bhutan NDI wallet</a>
+                <a className="ndi-open" href={start.deepLinkURL}>Open Bhutan NDI Wallet</a>
                 <div className="ndi-or" aria-hidden="true"><span>OR</span></div>
               </>
             )}
-            {start && !message && (start.qr
+            {start && !start.resumed && !message && (start.qr
               ? <div className="ndi-qr-frame"><img src={start.qr} alt="QR code to scan with the Bhutan NDI wallet" width={190} height={190} /></div>
-              : <p className="error" role="alert">The QR code could not be drawn.{start.deepLinkURL ? " Use Open Bhutan NDI wallet." : ""}</p>)}
+              : <p className="error" role="alert">The QR code could not be drawn.{start.deepLinkURL ? " Use Open Bhutan NDI Wallet." : ""}</p>)}
             {message && (
               <div className="ndi-message">
                 <p className="error" role="alert">{message}</p>
                 <button type="button" className="ndi-open" onClick={begin}>Try again</button>
               </div>
             )}
-            {start && !message && <p className="ndi-status" role="status" aria-live="polite">Waiting for you to approve in the wallet…</p>}
             <ol className="ndi-steps">
               <li>Open Bhutan NDI Wallet on your phone</li>
               <li>Tap the Scan button <img src="/ndi-scan.png" alt="" width={27} height={27} /> located on the menu bar and scan the QR code</li>
@@ -109,7 +137,7 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
             </div>
             <p className="ndi-support-title">Get Support</p>
             <p className="ndi-support">
-              <a href="mailto:ndifeedback@dhi.bt"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" rx="2" fill="#5AC994" /><path d="M1.5 2.5 10 8l8.5-5.5" stroke="#fff" strokeWidth="1.6" fill="none" /></svg>ndifeedback@dhi.bt</a>
+              <a href="mailto:ndifeedback@bhutanndi.bt"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" rx="2" fill="#5AC994" /><path d="M1.5 2.5 10 8l8.5-5.5" stroke="#fff" strokeWidth="1.6" fill="none" /></svg>ndifeedback@bhutanndi.bt</a>
               <a href="tel:1199"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#5AC994" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" /></svg>1199</a>
             </p>
           </div>

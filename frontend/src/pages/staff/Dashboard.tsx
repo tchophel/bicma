@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icon, type IconName } from "../../components/Icon";
 import { Loader } from "../../components/Loader";
+import { ComplaintsMap, type Place } from "../../components/ComplaintsMap";
 import { arc, sliceColor } from "../../components/Charts";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth";
@@ -105,6 +106,7 @@ export function DashboardPage() {
   const [sp, setSp] = useSearchParams();
   const meta = useList<Meta>("/meta/");
   const { data, err, loading, reload } = useList<Dashboard>(`/dashboard/?${sp.toString()}`);
+  const mapData = useList<{ places: Place[]; total: number; marked: number }>(`/dashboard/map/?${sp.toString()}`).data;
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!data) return loading ? <Loader /> : null;
   const set = (k: string) => (e: { target: { value: string } }) => { const n = new URLSearchParams(sp); if (e.target.value) n.set(k, e.target.value); else n.delete(k); setSp(n, { replace: true }); };
@@ -143,10 +145,17 @@ export function DashboardPage() {
         <TrendCard items={data.monthly} />
         <BarList title="By status" icon="clock" items={data.by_status} link />
         <BarList title="By category" icon="category" items={data.by_category} link />
-        <BarList title="By division" icon="division" items={data.by_division} link />
+        {user?.base_role !== "investigator" && <BarList title="By division" icon="division" items={data.by_division} link />}
         <BarList title="By service provider" icon="users" items={data.by_provider} />
         <BarList title="By Dzongkhag" icon="pin" items={data.by_location} link />
       </div>
+      {mapData && (
+        <section className="card dash-card dash-map" aria-label="Complaints on the map">
+          <PanelTitle icon="pin">Complaints on the map</PanelTitle>
+          <p className="muted">{mapData.marked === 0 ? "No complaint has a marked place yet." : `${mapData.marked} of ${mapData.total} complaints have a house marked. Click a house to open its complaint.`}</p>
+          <ComplaintsMap places={mapData.places} />
+        </section>
+      )}
       <div className="dash-tables">
       <section style={{ marginTop: 16 }}>
         <PanelTitle icon="alert">Overdue complaints</PanelTitle>

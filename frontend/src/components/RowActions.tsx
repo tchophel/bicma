@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { IconBtn } from "./IconBtn";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
+import { focusOnMount } from "./focus";
 
 type Kind = "assign" | "refer" | null;
 
@@ -53,7 +54,7 @@ function AssignForm({ c, onClose, onDone }: { c: ComplaintRow; onClose: () => vo
       <p className="muted">The officer is alerted and emailed, and the complaint moves to <strong>Assigned</strong>. Only officers of {c.division_name ?? "this division"} are listed.</p>
       {err && !f("assigned_to") && !f("priority") && !f("reason") && <p className="error" role="alert">{err.message}</p>}
       <Field label="Investigating Officer" required error={f("assigned_to")}>
-        <select required autoFocus value={officer} onChange={(e) => setOfficer(e.target.value)}>
+        <select required ref={focusOnMount} value={officer} onChange={(e) => setOfficer(e.target.value)}>
           <option value="">{officers.loading ? "Loading…" : officers.data?.length ? "Select officer" : "No officers in this division"}</option>
           {officers.data?.map((o) => <option key={o.id} value={o.id}>{o.name} · {o.role}</option>)}
         </select>
@@ -83,7 +84,7 @@ function ReferForm({ c, onClose, onDone }: { c: ComplaintRow; onClose: () => voi
       <p className="muted">The complaint keeps its reference number and goes to the other division&rsquo;s triage queue. Its Division Head is alerted and emailed.</p>
       {err && !f("division") && !f("reason") && <p className="error" role="alert">{err.message}</p>}
       <Field label="Refer to division" required error={f("division")}>
-        <select required autoFocus value={division} onChange={(e) => setDivision(e.target.value)}>
+        <select required ref={focusOnMount} value={division} onChange={(e) => setDivision(e.target.value)}>
           <option value="">Select division</option>
           {meta?.divisions.filter((d) => d.id !== c.division).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>

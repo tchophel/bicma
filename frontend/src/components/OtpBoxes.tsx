@@ -2,8 +2,8 @@ import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 import "../styles/OtpBoxes.css";
 
 /** A one-time code entered in separate boxes: one digit each, auto-advance, backspace goes back, paste fills them all. */
-export function OtpBoxes({ value, onChange, length = 6, label = "One-time code", autoFocus = false, invalid = false }: {
-  value: string; onChange: (v: string) => void; length?: number; label?: string; autoFocus?: boolean; invalid?: boolean;
+export function OtpBoxes({ value, onChange, length = 6, label = "One-time code", focusFirst = false, invalid = false, describedBy }: {
+  value: string; onChange: (v: string) => void; length?: number; label?: string; focusFirst?: boolean; invalid?: boolean; describedBy?: string;
 }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length }, (_, i) => value[i] ?? "");
@@ -41,9 +41,11 @@ export function OtpBoxes({ value, onChange, length = 6, label = "One-time code",
   return (
     <div className="otp-boxes" role="group" aria-label={label}>
       {digits.map((d, i) => (
-        <input key={i} ref={(el) => { refs.current[i] = el; }} className={invalid ? "otp-box invalid" : "otp-box"} value={d} inputMode="numeric"
+        <span className="otp-box-slot" key={i} style={{ animationDelay: `${i * 75}ms` }}>
+        <input ref={(el) => { refs.current[i] = el; if (el && i === 0 && focusFirst && !el.dataset.focused) { el.dataset.focused = "1"; el.focus(); } }} className={`otp-box${invalid ? " invalid" : ""}${d ? " filled" : ""}`} value={d} inputMode="numeric" aria-invalid={invalid} aria-describedby={describedBy}
           autoComplete={i === 0 ? "one-time-code" : "off"} maxLength={length} pattern="\d" aria-label={`${label}, digit ${i + 1} of ${length}`}
-          autoFocus={autoFocus && i === 0} onChange={(e) => onInput(i, e.target.value)} onKeyDown={(e) => onKey(i, e)} onPaste={onPaste} onFocus={(e) => e.target.select()} />
+          onChange={(e) => onInput(i, e.target.value)} onKeyDown={(e) => onKey(i, e)} onPaste={onPaste} onFocus={(e) => e.target.select()} />
+        </span>
       ))}
     </div>
   );

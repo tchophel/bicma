@@ -47,8 +47,8 @@ jobs:
       - name: Update vulnerable backend packages
         if: ${{ inputs.what != 'code' }}
         run: |
-          pip install pip-audit==2.9.0
-          pip install --require-hashes -r backend/requirements.lock
+          pip install --only-binary :all: pip-audit==2.9.0
+          pip install --only-binary :all: --no-binary nkeys --require-hashes -r backend/requirements.lock
           pip-audit -r backend/requirements.txt --fix || true
 
       - name: Simple code fixes (no AI needed)
@@ -59,14 +59,16 @@ jobs:
         if: ${{ inputs.what != 'packages' && env.SONAR_TOKEN != '' && env.ANTHROPIC_API_KEY != '' && inputs.sonar_url != '' && inputs.sonar_project != '' }}
         run: |
           curl -sf -u "$SONAR_TOKEN:" "$SONAR_URL/api/issues/search?componentKeys=$SONAR_PROJECT&types=BUG,VULNERABILITY&resolved=false&ps=200" > issues.json
-          npx -y @anthropic-ai/claude-code@2.1.330 -p "issues.json lists open SonarQube bugs and vulnerabilities (the component field is project:path). Fix each one in the code with the smallest safe change. Do not change behaviour. Skip any issue you are not sure about. Do not touch issues.json." --permission-mode acceptEdits --allowedTools "Read,Edit,Glob,Grep"
+          # the tool is installed from the lock file in .github/claude (exact version and checksums), not fetched on the fly
+          npm ci --prefix .github/claude --no-audit --no-fund
+          .github/claude/node_modules/.bin/claude -p "issues.json lists open SonarQube bugs and vulnerabilities (the component field is project:path). Fix each one in the code with the smallest safe change. Do not change behaviour. Skip any issue you are not sure about. Do not touch issues.json." --permission-mode acceptEdits --allowedTools "Read,Edit,Glob,Grep"
           rm -f issues.json
 
       - name: Check the fixed code still builds
         id: build
         continue-on-error: true
         run: |
-          cd frontend && npm ci && npm run build
+          cd frontend && npm ci --ignore-scripts && npm run build
 
       - uses: peter-evans/create-pull-request@271a8d0340265f705b14b6d32b9829c1cb33d45e # v7.0.8
         with:

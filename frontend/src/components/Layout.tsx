@@ -43,7 +43,7 @@ export function PublicLayout() {
         <div className={pub.footInner}>
           <div className={pub.footBrand}><img src="/bicma-logo.png" alt="BICMA logo" className={pub.footLogo} /><strong>BICMA</strong><span>Bhutan InfoComm and Media Authority</span></div>
           <span className={pub.footCopy}>&copy; {new Date().getFullYear()} BICMA. All rights reserved.</span>
-          <span className={pub.footCredit}>Developed by <strong>GovTech Agency</strong></span>
+          <span className={pub.footCredit}><span className={pub.govtech}><img src="/govtech-logo.png" alt="GovTech Agency logo" width="76" height="28" /></span>Developed by <strong>GovTech Agency</strong></span>
         </div>
       </footer>
     </div>
@@ -77,6 +77,9 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
       { to: "/staff/outcomes", label: "Outcomes", icon: "check", roles: ["super_admin"] },
       { to: "/staff/closure-reasons", label: "Closure reasons", icon: "close", roles: ["super_admin"] },
       { to: "/staff/dzongkhags", label: "Dzongkhags", icon: "map", roles: ["super_admin"] },
+      { to: "/staff/gewogs", label: "Gewogs", icon: "map", roles: ["super_admin"] },
+      { to: "/staff/channels", label: "Channels", icon: "inbox", roles: ["super_admin"] },
+      { to: "/staff/languages", label: "Languages", icon: "complaint", roles: ["super_admin"] },
     ],
   },
   {
@@ -118,11 +121,11 @@ export function StaffLayout() {
     try { localStorage.setItem("nav-folded", JSON.stringify(next)); } catch { /* storage unavailable */ }
     return next;
   });
-  // How many complaints this person can see, for the badge on "All complaints". Refreshed on every page change and every 30 s.
+  // Unopened complaints assigned to this person, refreshed on every page change and every 30 s.
   const [total, setTotal] = useState<number | null>(null);
   useEffect(() => {
     if (!user) return;
-    const load = () => api<{ count: number }>("/complaints/?page_size=1").then((d) => setTotal(d.count)).catch(() => {});
+    const load = () => api<{ count: number }>(`/complaints/?page_size=1&unviewed=1&assigned_to=${user.id}`).then((d) => setTotal(d.count)).catch(() => {});
     void load();
     const t = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30000);
     return () => clearInterval(t);
@@ -162,7 +165,7 @@ export function StaffLayout() {
                 if (n.to.startsWith("/staff/complaints")) {
                   const triage = n.to.includes("scope=triage");
                   const active = pathname === "/staff/complaints" && search.includes("scope=triage") === triage;
-                  return <Link key={n.to} to={n.to} aria-current={active ? "page" : undefined}><Icon name={n.icon} />{n.label}{!triage && total !== null && <span className={css.navCount} aria-label={`${total} complaints`}>{total}</span>}</Link>;
+                  return <Link key={n.to} to={n.to} aria-current={active ? "page" : undefined}><Icon name={n.icon} />{n.label}{!triage && total !== null && <span className={css.navCount} aria-label={`${total} unviewed complaints assigned to you`}>{total}</span>}</Link>;
                 }
                 return <NavLink key={n.to} to={n.to}><Icon name={n.icon} />{n.label}</NavLink>;
               })}

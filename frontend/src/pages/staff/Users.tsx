@@ -12,6 +12,7 @@ import { useList } from "../../useList";
 import "../../styles/Directory.css";
 import "../../styles/Users.css";
 import "../../styles/MasterTheme.css";
+import { focusOnMount } from "../../components/focus";
 
 
 export function Users() {
@@ -20,30 +21,51 @@ export function Users() {
   const { data, err, loading, reload } = useList<Page<User>>("/admin/users/?page_size=100");
   const divs = useList<Page<Division>>("/admin/divisions/");
   const roles = useList<Page<{ id: string; code: string; name: string; base: string; is_active: boolean }>>("/admin/roles/?page_size=200");
-  const blank = { cid: "", employee_id: "", designation: "", first_name: "", last_name: "", email: "", phone: "", role: "investigator", division: "" };
+  const blank = { employee_id: "", designation: "", date_of_birth: "", date_of_appointment: "", first_name: "", last_name: "", email: "", phone: "", role: "investigator", division: "" };
   const [form, setForm] = useState(blank);
   const [msg, setMsg] = useState<ApiError | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState<User | null>(null);
-  const openDialog = () => { setMsg(null); setEditing(null); setForm(blank); dialogRef.current?.showModal(); };
+  const resetLookup = () => { clearTimeout(lookupTimer.current); lastLooked.current = ""; setLookupNote({ kind: "none", text: "" }); };
+  const openDialog = () => { resetLookup(); setMsg(null); setEditing(null); setForm(blank); dialogRef.current?.showModal(); };
   const openEdit = (u: User) => {
-    setMsg(null); setEditing(u);
-    setForm({ cid: u.cid ?? "", employee_id: u.employee_id ?? "", designation: u.designation ?? "", first_name: u.first_name ?? "", last_name: u.last_name ?? "", email: u.email, phone: u.phone ?? "", role: u.role, division: u.division ?? "" });
+    resetLookup(); setMsg(null); setEditing(u);
+    setForm({ employee_id: u.employee_id ?? "", designation: u.designation ?? "", date_of_birth: u.date_of_birth ?? "", date_of_appointment: u.date_of_appointment ?? "", first_name: u.first_name ?? "", last_name: u.last_name ?? "", email: u.email, phone: u.phone ?? "", role: u.role, division: u.division ?? "" });
     dialogRef.current?.showModal();
   };
   const closeDialog = () => { dialogRef.current?.close(); };
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const set = (k: string) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
-  const [looking, setLooking] = useState(false);
-  async function lookup() {
-    setLooking(true);
+  // Fill the name, designation, phone, email and division from the employee directory (ZESt) as soon as the Employee ID has been
+  // typed (a moment after the last key). Nothing to click. If the directory is not set up, or has no such person, the form is left alone.
+  const [lookupNote, setLookupNote] = useState<{ kind: "busy" | "ok" | "warn" | "none"; text: string }>({ kind: "none", text: "" });
+  const lastLooked = useRef("");
+  const lookupTimer = useRef<ReturnType<typeof setTimeout>>();
+  const setEmployeeId = (value: string) => {
+    setForm((f) => ({ ...f, employee_id: value }));
+    clearTimeout(lookupTimer.current);
+    const id = value.trim();
+    if (id.length < 4 || id === lastLooked.current || id.toUpperCase() === (editing?.employee_id ?? "").toUpperCase()) { setLookupNote({ kind: "none", text: "" }); return; }
+    setLookupNote({ kind: "busy", text: "Checking the employee directory…" });
+    lookupTimer.current = setTimeout(() => void lookupEmployee(id), 800);
+  };
+  async function lookupEmployee(id: string) {
+    lastLooked.current = id;
     try {
-      const r = await api<{ first_name: string; middle_name: string; last_name: string; existing_user: string | null }>("/admin/users/cid-lookup/", { json: { cid: form.cid.trim() } });
-      setForm((f) => ({ ...f, first_name: [r.first_name, r.middle_name].filter(Boolean).join(" "), last_name: r.last_name }));
-      toast.success(r.existing_user && r.existing_user !== editing?.email ? `Name filled in. Note: ${r.existing_user} already uses this CID.` : "Name filled in from the citizen registry.");
-    } catch (x) { toast.error((x as ApiError).message); }
-    finally { setLooking(false); }
+      const r = await api<{ first_name: string; last_name: string; designation: string; phone: string; email: string; date_of_birth: string; date_of_appointment: string; division: string | null; division_name: string; existing_user: string | null; missing: string[] }>("/admin/users/employee-lookup/", { json: { eid: id } });
+      setForm((f) => (f.employee_id.trim() !== id ? f : { ...f, first_name: r.first_name || f.first_name, last_name: r.last_name || f.last_name, designation: r.designation || f.designation, date_of_birth: r.date_of_birth || f.date_of_birth, date_of_appointment: r.date_of_appointment || f.date_of_appointment, phone: r.phone || f.phone, email: r.email || f.email, division: r.division ?? f.division }));
+      setLookupNote({ kind: "none", text: "" });
+      const gaps = r.missing.filter((m) => m !== "division");
+      if (r.existing_user && r.existing_user !== editing?.email) toast.info(`Details filled in. ${r.existing_user} already uses this Employee ID.`);
+      else if (!r.division && r.division_name) toast.info(`Details filled in. Choose the division by hand: "${r.division_name}" does not match one.`);
+      else if (gaps.length) toast.info(`Details filled in. The directory gave no ${gaps.join(", ")}: enter ${gaps.length > 1 ? "them" : "it"} by hand.`);
+      else toast.success("Details filled in from the employee directory.");
+    } catch (x) {
+      const status = (x as ApiError).status;
+      setLookupNote({ kind: "none", text: "" });
+      if (status === 404) toast.info("Not found in the employee directory. Enter the details by hand.");  // not set up or unreachable: stay quiet
+    }
   }
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -51,10 +73,10 @@ export function Users() {
     setMsg(null); setBusy(true);
     try {
       if (editing) {
-        await api(`/admin/users/${editing.id}/`, { method: "PATCH", json: { ...form, cid: form.cid.trim(), division: form.division || null } });
+        await api(`/admin/users/${editing.id}/`, { method: "PATCH", json: { ...form, division: form.division || null } });
         toast.success(`${form.email} was updated.`);
       } else {
-        await api("/admin/users/", { json: { ...form, cid: form.cid.trim(), division: form.division || null } });
+        await api("/admin/users/", { json: { ...form, division: form.division || null } });
         toast.success(`Account created. An initial password has been emailed to ${form.email}.`);
       }
       setForm(blank); setEditing(null); reload(); closeDialog();
@@ -125,11 +147,11 @@ export function Users() {
           <fieldset disabled={busy}>
             <legend><span className="users-section-number">01</span> Personal details</legend>
             <div className="row">
-              <Field label="CID" hint="11 digits. Needed to sign in with Bhutan NDI; must match the CID in their NDI wallet.">
-                <div style={{ display: "flex", gap: 8 }}><input inputMode="numeric" pattern="\d{11}" maxLength={11} placeholder="11-digit CID" autoComplete="off" value={form.cid} onChange={set("cid")} /><button type="button" className="btn secondary" disabled={looking || !/^\d{11}$/.test(form.cid.trim())} onClick={lookup}>{looking ? "Looking…" : "Look up"}</button></div>
-              </Field>
-              <Field label="Employee ID" hint="Not used to sign in. Staff sign in with their email and password, or Bhutan NDI."><input placeholder="e.g. EMP001" autoComplete="off" value={form.employee_id} onChange={set("employee_id")} /></Field>
+              <Field label="Employee ID" hint="Needed to sign in with Bhutan NDI; must match the EID in their NDI wallet. The other details are filled in automatically."><input placeholder="e.g. EMP001" autoComplete="off" value={form.employee_id} onChange={(e) => setEmployeeId(e.target.value)} />
+                {lookupNote.text && <span className={`lookup-note ${lookupNote.kind}`} role="status">{lookupNote.text}</span>}</Field>
               <Field label="Designation"><input placeholder="e.g. Senior Officer" value={form.designation} onChange={set("designation")} /></Field>
+              <Field label="Date of birth" hint="Checked against the Bhutan NDI wallet when this person signs in."><input type="date" max={new Date().toISOString().slice(0, 10)} value={form.date_of_birth} onChange={set("date_of_birth")} /></Field>
+              <Field label="Date of appointment" hint="Checked against the Bhutan NDI wallet when this person signs in."><input type="date" max={new Date().toISOString().slice(0, 10)} value={form.date_of_appointment} onChange={set("date_of_appointment")} /></Field>
               <Field label="First name"><input placeholder="Enter first name" autoComplete="given-name" value={form.first_name} onChange={set("first_name")} /></Field>
               <Field label="Last name"><input placeholder="Enter last name" autoComplete="family-name" value={form.last_name} onChange={set("last_name")} /></Field>
               <Field label="Email address" required hint="Used to sign in."><input required type="email" placeholder="official@example.org" autoComplete="off" value={form.email} onChange={set("email")} /></Field>
@@ -154,7 +176,7 @@ export function Users() {
           <p className="muted">Choose a new password for <strong>{pwUser?.email}</strong>. Tell them the password in person; no email is sent. They are signed out of any open session.</p>
           {pwErr && !pwErr.fields.new_password && !pwErr.fields.confirm_password && <p className="error" role="alert">{pwErr.message}</p>}
           <Field label="New password" required error={pwErr?.fields.new_password} hint="At least 10 characters; not a common or all-numeric password.">
-            <input required autoFocus type={pwShow ? "text" : "password"} autoComplete="new-password" minLength={10} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} />
+            <input required ref={focusOnMount} type={pwShow ? "text" : "password"} autoComplete="new-password" minLength={10} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} />
           </Field>
           <Field label="Confirm new password" required error={pwErr?.fields.confirm_password}>
             <input required type={pwShow ? "text" : "password"} autoComplete="new-password" value={pw.confirm_password} onChange={(e) => setPw({ ...pw, confirm_password: e.target.value })} />

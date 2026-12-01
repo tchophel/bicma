@@ -103,6 +103,37 @@ class Dzongkhag(UUIDModel):
         return self.name
 
 
+class ReceivingChannel(UUIDModel):
+    """A way a complaint reaches BICMA (email, phone, letter...). The list an officer picks from when registering a complaint.
+    "portal" is the public form itself: it is built in, never offered to officers and cannot be switched off."""
+
+    code = models.SlugField(max_length=20, unique=True, help_text="Stored on each complaint; made from the name, never changed")
+    name = models.CharField(max_length=60, unique=True)
+    is_active = models.BooleanField(default=True)
+    is_system = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Gewog(UUIDModel):
+    """A Gewog (block) inside a Dzongkhag: the second level of the location pickers."""
+
+    name = models.CharField(max_length=80)
+    dzongkhag = models.ForeignKey(Dzongkhag, on_delete=models.PROTECT, related_name="gewogs")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["dzongkhag", "name"], name="uniq_gewog_per_dzongkhag")]
+
+    def __str__(self):
+        return f"{self.name} ({self.dzongkhag.name})"
+
+
 class SystemConfiguration(UUIDModel):
     key = models.CharField(max_length=80, unique=True)
     value = models.TextField(max_length=5000)
@@ -165,6 +196,14 @@ class AuditLog(UUIDModel):
     def delete(self, *args, **kwargs):
         raise PermissionError("Audit records are immutable.")
 
+    @classmethod
+    def purge_expired_views(cls, days=1):
+        """Delete the routine "uploads.view" notes older than `days` (default one day). Nothing else can be deleted: the database refuses it."""
+        import datetime as dt
+        from django.utils import timezone
+        n, _ = cls._base_manager.filter(action="uploads.view", created_at__lt=timezone.now() - dt.timedelta(days=days)).delete()
+        return n
+
 
 class ProviderType(UUIDModel):
     name = models.CharField(max_length=80, unique=True)
@@ -207,6 +246,18 @@ class Outcome(UUIDModel):
 
 class ClosureReason(UUIDModel):
     name = models.CharField(max_length=120, unique=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class ContentLanguage(UUIDModel):
+    """Master data > Languages: the choices for "Language of the content" on media content complaints."""
+    name = models.CharField(max_length=80, unique=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -309,7 +360,9 @@ class NdiVerification(models.Model):
     status = models.CharField(max_length=10, default="pending")  # pending | verified | failed
     deep_link_url = models.TextField(blank=True)
     proof_url = models.TextField(blank=True)
-    cid = EncryptedCharField(max_length=64, blank=True, purpose="cid", help_text="Disclosed 'ID Number'")
+    cid = EncryptedCharField(max_length=64, blank=True, purpose="cid", help_text="The Employee ID (EID) disclosed in the wallet")
+    birth_date = EncryptedCharField(max_length=10, blank=True, default="", purpose="dob", help_text="Disclosed Date of Birth, as YYYY-MM-DD")
+    appointment_date = EncryptedCharField(max_length=10, blank=True, default="", purpose="doa", help_text="Disclosed Date of Appointment, as YYYY-MM-DD")
     full_name = models.CharField(max_length=200, blank=True)
     holder_did = models.CharField(max_length=200, blank=True)
     consumed = models.BooleanField(default=False)

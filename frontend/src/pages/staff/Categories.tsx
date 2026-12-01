@@ -4,17 +4,22 @@ import "../../styles/MasterTheme.css";
 import { IconBtn } from "../../components/IconBtn";
 import { Icon } from "../../components/Icon";
 import { useToast } from "../../components/Toast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api";
 import { Field, PageHeader } from "../../components/ui";
 import { Modal } from "../../components/Modal";
 import { type Category, type Division, type Named, type Page } from "../../types";
 import { useList } from "../../useList";
 
+const PAGE_SIZE = 15;  // categories per page, then Previous / Next
+
 export function Categories() {
   const toast = useToast();
   const ask = useConfirm();
-  const { data, err, reload } = useList<Page<Category>>("/admin/categories/?page_size=200");
+  const [page, setPage] = useState(1);
+  const { data, err, reload } = useList<Page<Category>>(`/admin/categories/?page_size=${PAGE_SIZE}&page=${page}`);
+  const pages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1;
+  useEffect(() => { if (data && data.results.length === 0 && page > 1) setPage(page - 1); }, [data, page]);  // the last one on a page was deleted
   const divs = useList<Page<Division>>("/admin/divisions/?page_size=200").data?.results ?? [];
   const prios = useList<Page<Named>>("/admin/priorities/?page_size=200").data?.results ?? [];
   const [addCat, setAddCat] = useState(false);
@@ -52,6 +57,16 @@ export function Categories() {
         <div className="category-subcategories"><span className="category-subheading">Subcategories <span>{c.subcategories.length}</span></span><ul>{c.subcategories.map((s) => <li key={s.id}><span>{s.name}</span><button type="button" aria-label={`Delete ${s.name}`} title={`Delete ${s.name}`} onClick={() => remove("subcategories", s.id)}><Icon name="trash" size={13} /></button></li>)}</ul>
         <IconBtn icon="plus" label={`Add subcategory to ${c.name}`} onClick={() => setSubFor(c)} /></div>
       </div>))}
+    {data && data.count > PAGE_SIZE && (
+      <div className="pager">
+        <span>{data.count} categories</span>
+        <div className="pager-buttons">
+          <span className="complaints-page-number">Page {page} of {pages}</span>
+          <button type="button" className="btn secondary" disabled={!data.previous} onClick={() => { setPage(page - 1); window.scrollTo({ top: 0 }); }}><Icon name="left" size={16} />Previous</button>
+          <button type="button" className="btn secondary" disabled={!data.next} onClick={() => { setPage(page + 1); window.scrollTo({ top: 0 }); }}>Next<Icon name="right" size={16} /></button>
+        </div>
+      </div>
+    )}
     <Modal open={addCat} onClose={() => setAddCat(false)} title="Add category" icon="category">
       <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await api("/admin/categories/", { json: { name, description: desc } }); setName(""); setDesc(""); setAddCat(false); }); }}>
         {msg && <p className="error" role="alert">{msg}</p>}

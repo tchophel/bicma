@@ -540,12 +540,19 @@ class NdiStatusView(APIView):
             return Response({"status": "expired", "detail": "This sign-in request has expired. Start again."})
         if rec.status != "verified":
             return Response({"status": rec.status, **({"detail": "The request was declined in the NDI wallet."} if rec.status == "failed" else {})})
-        user = User.objects.filter(cid=rec.cid, is_active=True).first() if rec.cid else None
+        user = User.objects.filter(employee_id=rec.cid, is_active=True).first() if rec.cid else None
         NdiVerification.objects.filter(pk=rec.pk).update(consumed=True, user=user)  # one use only
         request.session.pop("ndi_thread", None)
         if user is None:
-            audit.log(request, "auth.login_failed", detail={"method": "ndi", "reason": "no active account for this CID"})
-            return Response({"status": "no_account", "detail": "No active BICMA account is registered with this NDI identity. Contact your Administrator."})
+            audit.log(request, "auth.login_failed", detail={"method": "ndi", "reason": "no active account for this Employee ID"})
+            return Response({"status": "no_account", "detail": "No active BICMA account is registered for this NDI Employee ID. Contact your Administrator."})
+        if settings.NDI.get("REQUIRE_DATES", True):
+            # the wallet's Date of Birth and Date of Appointment must be the ones on the account (compared only where the account has them)
+            wrong = [name for name, mine, theirs in (("Date of Birth", user.date_of_birth, rec.birth_date), ("Date of Appointment", user.date_of_appointment, rec.appointment_date))
+                     if mine and mine != theirs]
+            if wrong:
+                audit.log(request, "auth.login_failed", detail={"method": "ndi", "reason": f"{' and '.join(wrong)} do not match the account"})
+                return Response({"status": "mismatch", "detail": "The details in your NDI wallet do not match your BICMA account. Contact your Administrator."})
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         request.session.set_expiry(settings.REMEMBER_ME_AGE if request.session.pop("ndi_remember_me", False) else 0)
         audit.log(request, "auth.login", actor=user, detail={"method": "ndi"})
@@ -574,6 +581,51 @@ class StaffCidLookupView(APIView):
             return Response({"detail": "No record found for this CID."}, status=404)
         found["existing_user"] = User.objects.filter(cid=cid).values_list("email", flat=True).first()
         audit.log(request, "user.cid_lookup", entity_type="user", detail={"cid_suffix": cid[-4:]})
+        return Response(found)
+
+
+def _match_division(name):
+    """The CMS division a directory's division name refers to: exact name or code first, then one name inside the other."""
+    wanted = (name or "").strip().lower()
+    if not wanted:
+        return None
+    divisions = list(Division.objects.filter(is_active=True))
+    for pick in (lambda d: d.name.lower() == wanted or d.code.lower() == wanted,
+                 lambda d: wanted in d.name.lower() or d.name.lower() in wanted):
+        hits = [d for d in divisions if pick(d)]
+        if len(hits) == 1:
+            return hits[0]
+    return None
+
+
+class StaffEmployeeLookupView(APIView):
+    """Administrator: fetch an employee's details from ZESt by Employee ID to fill the Create user form."""
+
+    permission_classes = [IsSuperAdmin]
+    throttle_scope = "cid_lookup"
+
+    def post(self, request):
+        import re
+        from core import zest
+        eid = str(request.data.get("eid", "")).strip().upper()
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9._/-]{0,29}", eid):
+            return Response({"eid": ["Enter the Employee ID."]}, status=400)
+        try:
+            found = zest.lookup(eid)
+        except zest.NotConfigured:
+            return Response({"detail": "Employee lookup is not configured."}, status=503)
+        except Exception:
+            return Response({"detail": "The employee directory could not be reached."}, status=502)
+        if found is None:
+            return Response({"detail": "No employee found for this Employee ID."}, status=404)
+        division = _match_division(found.get("division"))
+        found.pop("employee_number", None)
+        labels = {"first_name": "first name", "last_name": "last name", "designation": "designation", "phone": "phone", "email": "email",
+                  "date_of_birth": "date of birth", "date_of_appointment": "date of appointment", "division": "division"}
+        missing = [name for key, name in labels.items() if not found.get(key)]
+        found.update({"missing": missing, "division_name": found.pop("division", ""), "division": str(division.pk) if division else None,
+                      "existing_user": User.objects.filter(employee_id=eid).values_list("email", flat=True).first()})
+        audit.log(request, "user.employee_lookup", entity_type="user", detail={"eid_suffix": eid[-3:]})
         return Response(found)
 
 

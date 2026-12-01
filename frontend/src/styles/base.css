@@ -65,3 +65,12 @@ html { font-size: 14px; }
 
 /* Long option names (e.g. complaint categories) must not stretch a select past a narrow screen. */
 select { max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+
+/* Same dropdown look in every browser: Safari draws its own glossy menu button unless the native look is switched off, so draw the arrow ourselves. */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b5a4e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 12px center !important; background-size: 12px 8px !important;
+}
+select:not([multiple]):not([size]):disabled { opacity: .7; }

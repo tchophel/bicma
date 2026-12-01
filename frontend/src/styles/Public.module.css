@@ -76,3 +76,13 @@
   .brand small { font-size: .6rem; }
 }
 .menuBtn:focus-visible, .nav a:focus-visible, .staff:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 3px; }
+
+/* Developer credit: the GovTech logo rises in, floats gently and gets a light sweep */
+.footCredit { display: inline-flex; align-items: center; gap: 10px; }
+.govtech { position: relative; display: inline-block; overflow: hidden; border-radius: 6px; line-height: 0; animation: govRise .8s ease-out both, govFloat 4.5s ease-in-out 1s infinite; }
+.govtech img { display: block; height: 28px; width: auto; max-width: 76px; }
+.govtech::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 85%) 50%, transparent 65%); transform: translateX(-120%); animation: govShine 3.8s ease-in-out 1.2s infinite; pointer-events: none; }
+@keyframes govRise { from { opacity: 0; transform: translateY(14px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes govFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes govShine { 0%, 45% { transform: translateX(-120%); } 80%, 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .govtech, .govtech::after { animation: none; } }

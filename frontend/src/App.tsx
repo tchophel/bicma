@@ -30,7 +30,7 @@ import { Uploads } from "./pages/staff/Uploads";
 import { Logs } from "./pages/staff/Logs";
 import { Roles } from "./pages/staff/MasterPage";
 import { CableTv } from "./pages/staff/CableTv";
-import { ClosureReasons, Outcomes, Priorities, ProviderTypes, Providers } from "./pages/staff/MasterPage";
+import { Channels, ClosureReasons, Gewogs, Languages, Outcomes, Priorities, ProviderTypes, Providers } from "./pages/staff/MasterPage";
 
 function AdminOnly({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
@@ -76,6 +76,9 @@ export default function App() {
             <Route path="permissions" element={<AdminOnly><Permissions /></AdminOnly>} />
             <Route path="reports" element={<Reports />} />
             <Route path="cable-tv" element={<AdminOnly><CableTv /></AdminOnly>} />
+            <Route path="gewogs" element={<AdminOnly><Gewogs /></AdminOnly>} />
+            <Route path="channels" element={<AdminOnly><Channels /></AdminOnly>} />
+            <Route path="languages" element={<AdminOnly><Languages /></AdminOnly>} />
             <Route path="providers" element={<AdminOnly><Providers /></AdminOnly>} />
             <Route path="provider-types" element={<AdminOnly><ProviderTypes /></AdminOnly>} />
             <Route path="priorities" element={<AdminOnly><Priorities /></AdminOnly>} />

@@ -16,7 +16,7 @@ spec:
           image: clamav/clamav:stable
           ports: [{ containerPort: 3310 }]
           readinessProbe: { tcpSocket: { port: 3310 }, initialDelaySeconds: 120, periodSeconds: 15, failureThreshold: 20 }
-          resources: { requests: { cpu: 100m, memory: 1536Mi }, limits: { memory: 2560Mi, ephemeral-storage: 2Gi } }
+          resources: { requests: { cpu: 100m, memory: 1536Mi, ephemeral-storage: 256Mi }, limits: { memory: 2560Mi, ephemeral-storage: 2Gi } }
 ---
 apiVersion: v1
 kind: Service

@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from .models import ApiHealthCheck
 
-SERVICES = [("dcrc", "DCRC citizen details (BCRS)"), ("zest", "ZESt employee directory")]
+SERVICES = [("dcrc", "DCRC citizen details (BCRS)"), ("zest", "ZESt employee directory"), ("ndi", "Bhutan NDI (staff sign-in)")]
 LABELS = dict(SERVICES)
 DUMMY_CID = "00000000000"  # a CID that matches nobody: a "not found" answer still proves the API is up
 
@@ -18,6 +18,9 @@ def configured(service):
         return bool(settings.BCRS_API_URL)
     if service == "zest":
         return bool(settings.ZEST_API_URL)
+    if service == "ndi":
+        from . import ndi
+        return ndi.configured()
     return False
 
 
@@ -27,14 +30,18 @@ def _check_dcrc():
 
 
 def _check_zest():
-    headers = {"Accept": "application/json"}
-    if settings.ZEST_API_TOKEN:
-        headers[settings.ZEST_AUTH_HEADER or "Authorization"] = settings.ZEST_API_TOKEN
+    from . import zest
+    url = zest.fill_url(settings.ZEST_API_URL, "0")  # a made-up id: a 404 for it still proves the service is up
     try:
-        urllib.request.urlopen(urllib.request.Request(settings.ZEST_API_URL, headers=headers), timeout=8).close()
+        urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json", **zest.auth_headers()}), timeout=8).close()
     except urllib.error.HTTPError as exc:
         if exc.code >= 500 or exc.code in (401, 403):
             raise
+
+
+def _check_ndi():
+    from . import ndi
+    ndi.authenticate(force=True)  # a fresh token proves NDI is reachable and still accepts our credentials; raises otherwise
 
 
 def check(service):
@@ -44,7 +51,7 @@ def check(service):
     start = time.monotonic()
     ok, status, error = True, 200, ""
     try:
-        {"dcrc": _check_dcrc, "zest": _check_zest}[service]()
+        {"dcrc": _check_dcrc, "zest": _check_zest, "ndi": _check_ndi}[service]()
     except urllib.error.HTTPError as exc:
         ok, status, error = False, exc.code, f"HTTP {exc.code}"
     except Exception as exc:

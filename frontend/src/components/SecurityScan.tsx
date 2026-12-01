@@ -5,11 +5,12 @@ import { Modal } from "./Modal";
 import { useList } from "../useList";
 import { useToast } from "./Toast";
 import { fmt } from "./ui";
+import { focusOnMount } from "./focus";
 
 type Finding = { package: string; ecosystem: string; version: string; id: string; aliases: string[]; severity: string; summary: string; fixed_in: string; fix: string };
 type Field = { key: string; label: string; secret: boolean; placeholder: string; value: string; set: boolean };
 type Item = { verdict: string; how: string; severity: string; type: string; file: string; line: number; message: string; rule: string; link: string };
-type Check = { items?: Item[]; fields: Field[]; key: string; label: string; about: string; configured: boolean; setup: string; state: string; summary: string; link: string; checked_at: string | null };
+type Check = { items?: Item[]; packages?: { name: string; version: string; ecosystem: string; bad: boolean }[]; fields: Field[]; key: string; label: string; about: string; configured: boolean; setup: string; state: string; summary: string; link: string; checked_at: string | null };
 const STATE: Record<string, [string, string]> = { ok: ["ok", "All clear"], issues: ["bad", "Issues found"], error: ["warn", "Check failed"], never: ["plain", "Not checked yet"], not_configured: ["plain", "Not set up"] };
 type Scan = { scanned_at?: string; packages?: number; frontend_included?: boolean; findings?: Finding[]; counts?: Record<string, number> };
 const TONE: Record<string, string> = { CRITICAL: "bad", HIGH: "bad", MEDIUM: "warn", LOW: "plain", UNKNOWN: "plain" };
@@ -76,7 +77,15 @@ export function SecurityScan() {
           {(findings.length > 0 || (checks.data?.checks ?? []).some((c) => c.state === "issues" || c.state === "error")) &&
             <a className="btn secondary" href="/api/admin/security-report/" download><Icon name="send" />Download PDF: what to fix</a>}</div>
         {(() => { const bad = (checks.data?.checks ?? []).filter((c) => c.state === "issues" || c.state === "error");
-          return (findings.length > 0 || bad.length > 0) && <p role="alert" className="error"><Icon name="lock" size={16} /> Problems found{bad.length ? `: ${bad.map((c) => c.label).join(", ")}` : ""}{findings.length ? `. ${findings.length} vulnerable packages` : ""}. Press Solve to start an automatic fix. Packages and simple code issues are fixed without AI; the rest are listed under each check for you to decide.</p>; })()}
+          return (findings.length > 0 || bad.length > 0) && (
+            <div role="alert" className="scan-emergency error">
+              <span className="scan-emergency-icon" aria-hidden="true"><Icon name="alert" size={26} /></span>
+              <div>
+                <strong>EMERGENCY: security problems found</strong>
+                <p>{bad.length ? bad.map((c) => c.label).join(", ") : "Packages"}{findings.length ? `: ${findings.length} vulnerable ${findings.length === 1 ? "package" : "packages"}` : ""}.</p>
+                <small>Press Solve to start an automatic fix. Packages and simple code issues are fixed without AI; the rest are listed under each check for you to decide.</small>
+              </div>
+            </div>); })()}
         {solveLink && <p role="status" className="notice"><Icon name="check" size={16} /> Fix started. <a href={solveLink} target="_blank" rel="noreferrer">Watch it on GitHub</a>, then open the pull request it creates.</p>}
         <p className="muted">Checked automatically every day. The Administrators get a notification when a check newly finds issues.</p>
         <div className="scan-cards">{checks.data?.checks.map((c) => {
@@ -90,9 +99,14 @@ export function SecurityScan() {
               {!!c.items?.length && (
                 <details className="scan-items"><summary>Show the {c.items.length} issues to fix</summary>
                   <ul>{c.items.map((i, n) => (
-                    <li key={n}><span className={`badge ${i.severity === "BLOCKER" || i.severity === "CRITICAL" ? "bad" : i.severity === "MAJOR" ? "warn" : "plain"}`}>{i.severity.toLowerCase()}</span>{" "}
+                    <li key={n}><span className={`badge ${["BLOCKER", "CRITICAL", "HIGH"].includes(i.severity) ? "bad" : ["MAJOR", "MEDIUM"].includes(i.severity) ? "warn" : "plain"}`}>{i.severity.toLowerCase()}</span>{" "}
                       {i.link ? <a href={i.link} target="_blank" rel="noreferrer"><code>{i.file}{i.line ? `:${i.line}` : ""}</code></a> : <code>{i.file}{i.line ? `:${i.line}` : ""}</code>}<br /><small>{i.message}</small><br />
                       <small className="scan-how"><strong>{i.verdict === "auto" ? "Solve can fix this." : i.verdict === "safe" ? "Safe to accept." : "Needs your decision."}</strong> {i.how}</small></li>))}</ul>
+                </details>)}
+              {!!c.packages?.length && (
+                <details className="scan-packages"><summary>Show the {c.packages.length} packages checked{c.packages.some((p) => p.bad) ? ` (${c.packages.filter((p) => p.bad).length} with a problem)` : ""}</summary>
+                  <ul>{[...c.packages].sort((a, b) => Number(b.bad) - Number(a.bad)).map((p) => (
+                    <li key={`${p.ecosystem}:${p.name}`} className={p.bad ? "pkg-bad" : "pkg-ok"}><code>{p.name} {p.version}</code> <small>{p.ecosystem}</small> <span className={`badge ${p.bad ? "bad" : "ok"}`}>{p.bad ? "vulnerable" : "ok"}</span></li>))}</ul>
                 </details>)}
               {editing === c.key && (
                 <form className="scan-config" onSubmit={(e) => { e.preventDefault(); void saveConfig(c); }}>
@@ -144,7 +158,7 @@ export function SecurityScan() {
         <p>Solve starts an automatic fix on GitHub. It fixes this problem in a copy of the code and opens a pull request for you to review.</p>
         <p className="notice"><Icon name="lock" size={16} />Nothing changes on the live system until you merge it and redeploy.</p>
         <div className="modal-actions">
-          <button type="button" className="btn secondary" onClick={() => setPendingSolve(null)} autoFocus>Cancel</button>
+          <button type="button" className="btn secondary" onClick={() => setPendingSolve(null)} ref={focusOnMount}>Cancel</button>
           <button type="button" className="btn" disabled={!!running} onClick={() => { if (pendingSolve !== null) void solve(pendingSolve); }}><Icon name="check" size={16} />Start fix</button>
         </div>
       </Modal>

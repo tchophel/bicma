@@ -64,6 +64,10 @@ class User(UUIDModel, AbstractUser):
     phone = EncryptedCharField(max_length=30, blank=True, purpose="phone")
     employee_id = EncryptedCharField(max_length=30, unique=True, null=True, blank=True, purpose="eid")
     designation = models.CharField(max_length=120, blank=True)
+    # From the employee directory (ZESt). Kept as "YYYY-MM-DD" text and encrypted like the other personal data. Bhutan NDI sign-in
+    # compares them with the Date of Birth and Date of Appointment in the staff member's wallet.
+    date_of_birth = EncryptedCharField(max_length=10, blank=True, default="", purpose="dob")
+    date_of_appointment = EncryptedCharField(max_length=10, blank=True, default="", purpose="doa")
     bio = models.TextField(max_length=500, blank=True, help_text="Short note about the user, edited by the user on their own profile")
     cid = EncryptedCharField(max_length=11, unique=True, null=True, blank=True, purpose="cid")
     THEMES = ["orange", "blue", "green", "purple", "teal", "red", "slate"]

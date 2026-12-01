@@ -111,20 +111,93 @@ REPLY_TOKEN_SALT = "complaints.track-reply"
 REPLY_TOKEN_DAYS = 30
 
 
+ENC_TOKEN_PREFIX = "e1."
+
+
 def make_reply_token(complaint):
-    from django.core import signing
-    return signing.dumps({"c": str(complaint.pk)}, salt=REPLY_TOKEN_SALT, compress=True)
+    """An opaque, tamper-proof access token. Its contents (the complaint and the time it was made) are encrypted with AES-SIV
+    under the field-encryption key, so nobody can read the complaint's internal ID out of it, and any change makes it invalid."""
+    import base64
+    import json
+    import time
+    from cryptography.hazmat.primitives.ciphers.aead import AESSIV
+    from core.fields import get_key
+    body = json.dumps({"c": str(complaint.pk), "t": int(time.time())}, separators=(",", ":")).encode()
+    return ENC_TOKEN_PREFIX + base64.urlsafe_b64encode(AESSIV(get_key()).encrypt(body, [REPLY_TOKEN_SALT.encode()])).decode().rstrip("=")
 
 
 def check_reply_token(complaint, token):
+    import base64
+    import json
+    import time
+    from cryptography.hazmat.primitives.ciphers.aead import AESSIV
     from django.core import signing
+    from core.fields import get_key
     if not token:
         return False
-    try:
-        data = signing.loads(str(token), salt=REPLY_TOKEN_SALT, max_age=REPLY_TOKEN_DAYS * 86400)
+    token = str(token)
+    if token.startswith(ENC_TOKEN_PREFIX):
+        try:
+            raw = token[len(ENC_TOKEN_PREFIX):]
+            data = json.loads(AESSIV(get_key()).decrypt(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), [REPLY_TOKEN_SALT.encode()]))
+            return data.get("c") == str(complaint.pk) and 0 <= time.time() - int(data.get("t", 0)) <= REPLY_TOKEN_DAYS * 86400
+        except Exception:  # not valid ciphertext, or altered
+            return False
+    try:  # links already sent by email before tokens were encrypted keep working until they expire
+        data = signing.loads(token, salt=REPLY_TOKEN_SALT, max_age=REPLY_TOKEN_DAYS * 86400)
     except signing.BadSignature:
         return False
     return data.get("c") == str(complaint.pk)
+
+
+# --- Track session: after the emailed code, the browser keeps a protected cookie instead of handling a token ------------------
+# The cookie is HttpOnly (page scripts cannot read it), is not kept in browser storage and never appears in a request body or
+# a link. Its contents (which complaints this browser opened, and when) are encrypted and tamper-proof like the token above.
+TRACK_COOKIE = "bicma_track"
+TRACK_SESSION_HOURS = 12
+
+
+def _track_seal(ids):
+    import base64
+    import json
+    import time
+    from cryptography.hazmat.primitives.ciphers.aead import AESSIV
+    from core.fields import get_key
+    body = json.dumps({"i": sorted(ids), "t": int(time.time())}, separators=(",", ":")).encode()
+    return ENC_TOKEN_PREFIX + base64.urlsafe_b64encode(AESSIV(get_key()).encrypt(body, [TRACK_COOKIE.encode()])).decode().rstrip("=")
+
+
+def track_session_ids(request):
+    """The complaint ids this browser has opened with an emailed code or link (empty if none, expired or altered)."""
+    import base64
+    import json
+    import time
+    from cryptography.hazmat.primitives.ciphers.aead import AESSIV
+    from core.fields import get_key
+    raw = request.COOKIES.get(TRACK_COOKIE, "")
+    if not raw.startswith(ENC_TOKEN_PREFIX):
+        return set()
+    try:
+        raw = raw[len(ENC_TOKEN_PREFIX):]
+        data = json.loads(AESSIV(get_key()).decrypt(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), [TRACK_COOKIE.encode()]))
+        if not 0 <= time.time() - int(data.get("t", 0)) <= TRACK_SESSION_HOURS * 3600:
+            return set()
+        return {str(i) for i in data.get("i", [])}
+    except Exception:
+        return set()
+
+
+def track_access(request, complaint, token=None):
+    """Has this person opened this complaint: through the cookie from the emailed code, or the link token from an email."""
+    return str(complaint.pk) in track_session_ids(request) or check_reply_token(complaint, token)
+
+
+def remember_track_access(response, request, complaints):
+    """Add these complaints to the browser's track-session cookie."""
+    ids = track_session_ids(request) | {str(c.pk) for c in complaints}
+    response.set_cookie(TRACK_COOKIE, _track_seal(ids), max_age=TRACK_SESSION_HOURS * 3600, httponly=True,
+                        samesite="Lax", secure=not settings.DEBUG, path="/api/public/")
+    return response
 
 
 def tracking_url(complaint, with_token=False):

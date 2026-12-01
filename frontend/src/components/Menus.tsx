@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import css from "../styles/Layout.module.css";
+import { focusOnMount } from "./focus";
 
 /** Closes on outside click and Escape. */
 function usePopover() {
@@ -115,10 +116,18 @@ export function UserMenu() {
   const nav = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   if (!user) return null;
   async function signOut() {
+    if (leaving) return;
     setLeaving(true);
-    try { await logout(); setConfirming(false); nav("/staff"); }
+    setLogoutError("");
+    setConfirming(false);
+    try { await logout(); nav("/staff"); }
+    catch (error) {
+      setLogoutError(error instanceof Error ? error.message : "Unable to log out. Please try again.");
+      setConfirming(true);
+    }
     finally { setLeaving(false); }
   }
   const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email;
@@ -144,9 +153,10 @@ export function UserMenu() {
       )}
       <Modal open={confirming} onClose={() => setConfirming(false)} title="Log out" icon="logout" busy={leaving}>
         <p style={{ marginTop: 0 }}>Are you sure you want to log out?</p>
+        {logoutError && <p role="alert">{logoutError}</p>}
         <div className="modal-actions">
           <button type="button" className="btn secondary" disabled={leaving} onClick={() => setConfirming(false)}>Cancel</button>
-          <button type="button" className="btn" disabled={leaving} onClick={signOut} autoFocus><Icon name="logout" />{leaving ? "Logging out…" : "Yes, log out"}</button>
+          <button type="button" className="btn" disabled={leaving} onClick={signOut} ref={focusOnMount}><Icon name="logout" />{leaving ? "Logging out…" : "Yes, log out"}</button>
         </div>
       </Modal>
     </div>

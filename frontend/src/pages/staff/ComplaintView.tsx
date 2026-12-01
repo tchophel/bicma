@@ -4,6 +4,7 @@ import { Loader } from "../../components/Loader";
 import { Icon } from "../../components/Icon";
 import { FileLink } from "../../components/FileLink";
 import { Link, useParams } from "react-router-dom";
+import { PlaceMap } from "../../components/PlaceMap";
 import { Documents } from "../../components/Documents";
 import { PanelTitle, StatusBadge, fmt, fmtDate } from "../../components/ui";
 import { type ComplaintDetail } from "../../types";
@@ -86,7 +87,15 @@ export function ComplaintView() {
               {row("Post / article link", c.publication_url)}
               {row("Concerned frequency", c.concerned_frequency)}
               {row("Authority referred to", [c.authority_referred_to, c.referral_date && fmtDate(c.referral_date)].filter(Boolean).join(" · "))}
-              {row("Location", [c.locality, c.dzongkhag_name].filter(Boolean).join(", "))}
+              {row("Location", [c.location_detail || c.locality, c.gewog_name, c.dzongkhag_name].filter(Boolean).join(", "))}
+              {row("Location of the issue", [c.issue_location_detail, c.issue_gewog_name, c.issue_dzongkhag_name].filter(Boolean).join(", "))}
+              {(() => {
+                const where = [c.issue_location_detail, c.issue_gewog_name, c.issue_dzongkhag_name].filter(Boolean).join(", ");
+                const marked = c.geo_latitude != null && c.geo_longitude != null;
+                const dz = c.issue_dzongkhag_name || c.dzongkhag_name;
+                if (!marked && !dz) return null;
+                return <><dt>{marked ? "House on the map" : "Where on the map"}</dt><dd><PlaceMap lat={c.geo_latitude} lng={c.geo_longitude} label={where || dz || undefined} dzongkhag={dz || undefined} />{marked ? <small className="muted">{Number(c.geo_latitude).toFixed(6)}, {Number(c.geo_longitude).toFixed(6)}</small> : <small className="muted">No house was marked; the whole Dzongkhag is shown.</small>}</dd></>;
+              })()}
               {row("Area type", c.area_type && c.area_type[0].toUpperCase() + c.area_type.slice(1))}
               {row("Website / social page", c.website_or_social)}
               {row("Additional information", c.additional_info)}

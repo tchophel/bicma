@@ -11,6 +11,7 @@ import { SimilarComplaints } from "./SimilarComplaints";
 import { FileLink } from "./FileLink";
 import { UploadDocuments } from "./Documents";
 import { EmailChips } from "./EmailChips";
+import { focusOnMount } from "./focus";
 
 const DONE: Record<string, string> = {
   join: "Joined officers updated.", triage: "Triage confirmed.", assign: "Officer assigned.", refer: "Complaint referred.", "not-in-mandate": "Closed as not within BICMA jurisdiction.",
@@ -68,7 +69,8 @@ function Triage({ c, meta, onDone }: { c: ComplaintDetail; meta: Meta; onDone: (
   const [refTo, setRefTo] = useState("");
   const [authority, setAuthority] = useState("");
   const officers = useList<{ id: string; name: string; role: string }[]>(`/complaints/${c.id}/officers/`);
-  const team = useList<{ heads: { id: string; name: string; role: string }[]; assigned: { id: string; name: string; role: string } | null; officers: { id: string; name: string; role: string }[] }>(`/complaints/${c.id}/team/`);
+  const team = useList<{ heads: { id: string; name: string; role: string }[]; assigned: { id: string; name: string; role: string } | null; officers: { id: string; name: string; role: string }[]; divisions: { id: string; name: string; own: boolean; officers: { id: string; name: string; role: string }[] }[] }>(`/complaints/${c.id}/team/`);
+  const [joinDiv, setJoinDiv] = useState("");  // the division whose officers are listed in the join form
   // Only the categories that belong to the division this complaint is in (plus its current category, so it is never lost).
   const inDivision = (x: Meta["categories"][number]) => !!c.division && [x.default_division, x.urban_division, x.rural_division].includes(c.division);
   const divCats = meta.categories.some(inDivision) ? meta.categories.filter((x) => inDivision(x) || x.id === c.category) : meta.categories;
@@ -93,7 +95,7 @@ function Triage({ c, meta, onDone }: { c: ComplaintDetail; meta: Meta; onDone: (
             <Field label="Category" required error={f("category")}><select required disabled={busy} value={category} onChange={(e) => void saveReview({ category: e.target.value, subcategory: "" })}>{divCats.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
             <Field label="Priority" required error={f("priority")}><select required disabled={busy} value={priority} onChange={(e) => void saveReview({ priority: e.target.value })}><option value="">Select</option>{meta.priorities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
           </div>
-          <label className="on-behalf"><input type="checkbox" disabled={busy} checked={confCase} onChange={(e) => void saveReview({ confidential_case: e.target.checked })} /><span><strong>Confidential case</strong><small>Restrict visibility to the named officer and Division Head.</small></span></label>
+          <label className="on-behalf"><input type="checkbox" aria-label="Confidential case" disabled={busy} checked={confCase} onChange={(e) => void saveReview({ confidential_case: e.target.checked })} /><span><strong>Confidential case</strong><small>Restrict visibility to the named officer and Division Head.</small></span></label>
           {busy && <p className="muted" role="status">Saving changes…</p>}
         </div>
       )}
@@ -112,9 +114,32 @@ function Triage({ c, meta, onDone }: { c: ComplaintDetail; meta: Meta; onDone: (
             {team.loading ? <span>Loading officers…</span> : team.err ? <span role="alert">{team.err}</span> : <>
               {team.data?.heads.map((h) => <span className="case-join-option case-join-fixed" key={h.id}><Icon name="check" size={18} /><span>{h.name}<small>{h.role} · full access to every case in this division</small></span></span>)}
               {team.data?.assigned && <span className="case-join-option case-join-fixed"><Icon name="check" size={18} /><span>{team.data.assigned.name}<small>{team.data.assigned.role} · assigned officer</small></span></span>}
-              {team.data?.officers.length ? team.data.officers.map((o) => <label className="case-join-option" key={o.id}><input type="checkbox" aria-label={o.name} disabled={busy} checked={joined.includes(o.id)} onChange={(e) => setJoined((prev) => e.target.checked ? [...prev, o.id] : prev.filter((id) => id !== o.id))} /><span>{o.name}<small>{o.role} · tick to give access</small></span></label>) : <span className="muted">No other Investigating Officers are registered in this division.</span>}
             </>}
           </span>
+          {!team.loading && !team.err && (() => {
+            const divs = team.data?.divisions ?? [];
+            const shown = divs.find((d) => d.id === joinDiv) ?? divs[0];
+            const everyone = divs.flatMap((d) => d.officers.map((o) => ({ ...o, division: d.name })));
+            const picked = everyone.filter((o) => joined.includes(o.id));
+            const toggle = (id: string, on: boolean) => setJoined((prev) => on ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id));
+            return (
+              <div className="case-join-picker">
+                <label className="field"><span>Division</span>
+                  <select value={shown?.id ?? ""} disabled={busy || !divs.length} onChange={(e) => setJoinDiv(e.target.value)}>
+                    {divs.map((d) => <option key={d.id} value={d.id}>{d.name}{d.own ? " (this complaint's division)" : ""} · {d.officers.filter((o) => joined.includes(o.id)).length}/{d.officers.length} selected</option>)}
+                  </select>
+                </label>
+                <span className="case-join-list" role="group" aria-label={`Officers in ${shown?.name ?? "the division"}`}>
+                  {shown?.officers.length ? shown.officers.map((o) => <label className="case-join-option" key={o.id}><input type="checkbox" aria-label={o.name} disabled={busy} checked={joined.includes(o.id)} onChange={(e) => toggle(o.id, e.target.checked)} /><span>{o.name}<small>{o.role} · tick to give access</small></span></label>) : <span className="muted">No other Investigating Officers are registered in this division.</span>}
+                </span>
+                <p className="muted case-join-hint">Change the division above to pick officers from other divisions too. Your choices are kept.</p>
+                <div className="case-join-chosen" aria-live="polite">
+                  <strong>Selected ({picked.length})</strong>
+                  {picked.length ? <ul>{picked.map((o) => <li key={o.id}><span>{o.name}<small>{o.division}</small></span><button type="button" aria-label={`Remove ${o.name}`} disabled={busy} onClick={() => toggle(o.id, false)}><Icon name="close" size={14} /></button></li>)}</ul> : <span className="muted"> none yet</span>}
+                </div>
+              </div>
+            );
+          })()}
         </fieldset>
         <button type="submit" className="btn" disabled={busy || team.loading || !!team.err}><Icon name="users" />{busy ? "Saving…" : "Save joined officers"}</button>
       </form>}
@@ -211,7 +236,7 @@ function Investigation({ c, onDone }: { c: ComplaintDetail; onDone: () => void }
         <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{back}</p>
         <Err e={err} />
         <div className="modal-actions">
-          <button type="button" className="btn secondary" autoFocus disabled={busy} onClick={() => setConfirmReturn(false)}>Cancel</button>
+          <button type="button" className="btn secondary" ref={focusOnMount} disabled={busy} onClick={() => setConfirmReturn(false)}>Cancel</button>
           <button type="button" className="btn" disabled={busy} onClick={async () => { if (await run("return", { reason: back })) setConfirmReturn(false); }}><Icon name="refresh" />{busy ? "Returning…" : "Return to Division Head"}</button>
         </div>
       </Modal>

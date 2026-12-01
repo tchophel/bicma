@@ -259,10 +259,36 @@
 .ref-ticket-label { display: block; font-size: .7rem; font-weight: 700; letter-spacing: .16em; opacity: .9; }
 .ref-ticket-number { display: block; margin: 6px 0 14px; font-size: clamp(3rem, 12vw, 4.6rem); line-height: 1; font-weight: 800; letter-spacing: .06em; font-variant-numeric: tabular-nums; text-shadow: 0 3px 16px rgba(0,0,0,.2); }
 .ref-ticket-full { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding-top: 12px; border-top: 2px dashed rgba(255,255,255,.45); font-size: .78rem; }
-.ref-ticket-full b { font-weight: 700; overflow-wrap: anywhere; }
+.ref-ticket-full b { font-weight: 700; white-space: nowrap; -webkit-user-select: all; user-select: all; cursor: copy; }
 .ref-ticket-full button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid rgba(255,255,255,.6); border-radius: 999px; background: rgba(255,255,255,.18); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .ref-ticket-full button:hover { background: rgba(255,255,255,.3); }
 .ref-ticket-full button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .submitted-page .success-hero .notice { border-radius: 14px; background: #fff8e1; border: 1px solid #f3dc8a; }
 .submitted-page .success-hero > .btn { min-height: 50px; padding: 12px 26px; border: 0; border-radius: 14px; font-weight: 700; background: linear-gradient(135deg, #2f9e5f, #1b7a48); box-shadow: 0 12px 26px rgba(27,122,72,.3); }
 @media (max-width: 600px) { .submitted-page .success-hero { padding: 30px 18px 26px; border-radius: 20px; } .ref-ticket { padding: 18px 14px 14px; } }
+
+/* "Before you start" now sits inside the first card: one column, tips in two columns */
+.submit-layout { grid-template-columns: minmax(0, 1fr); }
+.submit-page .category-summary .submit-checklist { width: 100%; box-sizing: border-box; height: auto; padding: 18px 0 0; border: 0; border-top: 1px solid #f0dfcf; border-radius: 0; background: none; box-shadow: none; }
+.submit-page .category-summary .submit-checklist-heading { padding-bottom: 0; border-bottom: 0; }
+.submit-page .category-summary .submit-guide ul, .submit-page .category-summary .submit-checklist ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 600px) { .submit-page .category-summary .submit-checklist ul { grid-template-columns: minmax(0, 1fr); } }
+
+/* Start complaint button centred in the card */
+.submit-page .category-summary-actions { display: flex; justify-content: center; align-items: center; align-self: stretch; width: 100%; }
+.submit-page .category-summary-actions .btn { width: auto; max-width: 100%; margin-inline: auto; }
+
+/* Track card: text and button centred */
+@media (min-width: 601px) {
+  .submit-track-card > div { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
+}
+
+/* copy feedback: the reference flashes and the button pops with its check */
+.ref-ticket-full b { display: inline-block; border-radius: 6px; padding: 1px 4px; transition: background .3s; }
+.ref-ticket-full b.ref-copied { animation: ref-flash .9s ease-out; }
+.ref-ticket-full button.is-copied { animation: ref-pop .45s cubic-bezier(.3,1.6,.5,1); background: rgba(255,255,255,.38); }
+.ref-ticket-full button.is-copied svg { animation: ref-check .45s ease-out; }
+@keyframes ref-flash { 0% { background: rgba(255,255,255,.75); color: #c95a12; transform: scale(1.06); } 100% { background: transparent; color: inherit; transform: scale(1); } }
+@keyframes ref-pop { 0% { transform: scale(.85); } 100% { transform: scale(1); } }
+@keyframes ref-check { 0% { transform: rotate(-40deg) scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ref-ticket-full b.ref-copied, .ref-ticket-full button.is-copied, .ref-ticket-full button.is-copied svg { animation: none; } }

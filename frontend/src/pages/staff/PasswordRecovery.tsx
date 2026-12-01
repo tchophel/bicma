@@ -65,8 +65,8 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
             {isCode && (
               <>
                 <p className="muted" role="status">{message}</p>
-                <label className="login-label" style={{ display: "block", textAlign: "center" }}>6-digit code <span className="req" aria-hidden="true">*</span></label>
-                <OtpBoxes value={code} onChange={setCode} label="6-digit code" autoFocus invalid={!!error && code.length === 6} />
+                <span className="login-label" style={{ display: "block", textAlign: "center" }}>6-digit code <span className="req" aria-hidden="true">*</span></span>
+                <OtpBoxes value={code} onChange={setCode} label="6-digit code" focusFirst invalid={!!error && code.length === 6} />
                 {passwordFields}
               </>
             )}

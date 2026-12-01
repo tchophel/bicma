@@ -92,7 +92,7 @@ class ComplaintQuerySet(models.QuerySet):
 
 class Complaint(UUIDModel):
     reference = EncryptedCharField(max_length=40, unique=True, editable=False, purpose="ref")
-    channel = models.CharField(max_length=20, choices=Channel.choices, default=Channel.PORTAL)
+    channel = models.CharField(max_length=20, default=Channel.PORTAL)  # a code from Master data > Channels
 
     # complainant
     complainant_name = models.CharField(max_length=150)
@@ -111,6 +111,13 @@ class Complaint(UUIDModel):
     phone = EncryptedCharField(max_length=30, blank=True, purpose="phone")
     email = EncryptedEmailField(blank=True, purpose="email")
     dzongkhag = models.ForeignKey(Dzongkhag, null=True, blank=True, on_delete=models.PROTECT, related_name="complaints")
+    # The complainant's own location: Dzongkhag (above), Gewog, and a free-text specific place
+    gewog = models.ForeignKey("core.Gewog", null=True, blank=True, on_delete=models.PROTECT, related_name="complaints")
+    location_detail = models.CharField(max_length=200, blank=True)
+    # Where the issue is (forms with a map): Dzongkhag, Gewog and a free-text specific place; the pin is geo_latitude / geo_longitude
+    issue_dzongkhag = models.ForeignKey(Dzongkhag, null=True, blank=True, on_delete=models.PROTECT, related_name="issue_complaints")
+    issue_gewog = models.ForeignKey("core.Gewog", null=True, blank=True, on_delete=models.PROTECT, related_name="issue_complaints")
+    issue_location_detail = models.CharField(max_length=200, blank=True)
     preferred_contact = models.CharField(
         max_length=10, choices=[("email", "Email"), ("sms", "SMS"), ("phone", "Phone")], default="email"
     )
@@ -404,3 +411,14 @@ class FollowUpFile(UUIDModel):
 
     class Meta:
         ordering = ["original_name", "id"]
+
+
+class ComplaintViewed(models.Model):
+    """Which staff member has opened which complaint, so "All complaints" can count only the ones they have not yet seen."""
+
+    complaint = models.ForeignKey(Complaint, on_delete=models.CASCADE, related_name="viewed_by")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    viewed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["complaint", "user"], name="uniq_complaint_viewed_by_user")]
