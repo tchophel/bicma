@@ -96,6 +96,8 @@ def _proof_attributes():
 def create_proof_request(proof_name="Sign in to BICMA CMS"):
     """Ask NDI for a proof request. Returns {thread_id, deep_link_url, proof_url}."""
     payload = {"proofName": proof_name, "purpose": "login", "proofAttributes": _proof_attributes()}
+    if settings.NDI.get("REDIRECT_URI"):
+        payload["redirectUri"] = settings.NDI["REDIRECT_URI"]  # the wallet reopens this page, with response_code added, after the user shares
     url = f"{settings.NDI['API_HOST']}/verifier/v1/proof-request"
 
     def post(tok):

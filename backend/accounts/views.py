@@ -530,7 +530,8 @@ class NdiStatusView(APIView):
     def get(self, request):
         from datetime import timedelta
         from core.models import NdiVerification
-        thread_id = request.query_params.get("threadId", "")
+        # the page the wallet returns to does not know the thread id: it is the one remembered in this browser's session
+        thread_id = request.query_params.get("threadId", "") or request.session.get("ndi_thread", "")
         if not thread_id or request.session.get("ndi_thread") != thread_id:
             return Response({"detail": "Unknown sign-in request."}, status=status.HTTP_404_NOT_FOUND)
         rec = NdiVerification.objects.filter(pk=thread_id).first()
