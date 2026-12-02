@@ -318,8 +318,9 @@ class SecurityChecksConfigView(APIView):
                 return Response({"detail": "Addresses must start with http:// or https://."}, status=status.HTTP_400_BAD_REQUEST)
         secscan.save_config(key, values)
         audit.log(request, "security.check_config", entity_type="settings", entity_id="security_checks", detail={"check": key})
-        secscan.run(key, notify_admins=False)
-        return Response({"checks": secscan.overview()})
+        if any(k == key for k, _, _ in secscan.CHECKS):  # ZAP has no check card: its settings are saved from the ZAP scans section
+            secscan.run(key, notify_admins=False)
+        return Response({"checks": secscan.overview(), "zap_fields": secscan.fields_for("zap")})
 
 
 class ActiveStatusFilter:
@@ -590,7 +591,8 @@ class ZapScansView(APIView):
         from . import zapscan
         from .models import ZapScan
         zapscan.refresh_stale()
-        return Response({**zapscan.settings_summary(), "scans": [_zap_scan_dict(s) for s in ZapScan.objects.select_related("started_by")[:50]]})
+        from . import secscan
+        return Response({**zapscan.settings_summary(), "fields": secscan.fields_for("zap"), "scans": [_zap_scan_dict(s) for s in ZapScan.objects.select_related("started_by")[:50]]})
 
     def post(self, request):
         from . import zapscan

@@ -57,13 +57,13 @@ def settings_summary():
 def validate(target, scan_type, authenticated, openapi_url, authorized):
     """Raise ScanRefused unless this scan is inside the approved scope."""
     if not _env("ZAP_URL"):
-        raise ScanRefused("ZAP is not set up. Enter the ZAP address in Settings > Security scan > OWASP ZAP.")
+        raise ScanRefused("ZAP is not set up. Enter the ZAP address in Settings > Security scan > OWASP ZAP scans > Edit settings.")
     p = urlsplit((target or "").strip())
     if p.scheme not in ("http", "https") or not p.netloc:
         raise ScanRefused("Enter the target as a full address, for example https://staging.example.bt.")
     base = _base(target)
     if base not in allowed_targets():
-        raise ScanRefused(f"{base} is not an approved target. Add it to Approved targets in Settings > Security scan > OWASP ZAP first.")
+        raise ScanRefused(f"{base} is not an approved target. Add it to Approved targets in Settings > Security scan > OWASP ZAP scans > Edit settings first.")
     if scan_type == "active":
         if base not in active_targets():
             raise ScanRefused(f"Active scanning sends attack traffic, so it is only allowed on staging addresses listed under Active scan targets. {base} is not listed.")
@@ -73,7 +73,7 @@ def validate(target, scan_type, authenticated, openapi_url, authorized):
         if not openapi_url or _base(openapi_url) != base:
             raise ScanRefused("Enter the address of the OpenAPI / Swagger file. It must be on the same site as the target.")
     if authenticated and not (_env("ZAP_TEST_EMAIL") and _env("ZAP_TEST_PASSWORD")):
-        raise ScanRefused("Authenticated scanning needs the test account: enter its email and password in Settings > Security scan > OWASP ZAP.")
+        raise ScanRefused("Authenticated scanning needs the test account: enter its email and password in Settings > Security scan > OWASP ZAP scans > Edit settings.")
 
 
 def create(user, target, scan_type, authenticated=False, openapi_url="", authorized=False, retest_of=None):

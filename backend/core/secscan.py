@@ -27,7 +27,6 @@ CHECKS = [
     ("dependencies", "Dependency vulnerabilities", "Known vulnerabilities in the packages the system is built from (OSV database)."),
     ("ci", "CI pipeline", "Result of the latest build and test run on GitHub Actions."),
     ("sonarqube", "SonarQube", "Code quality gate, bugs and security hotspots."),
-    ("zap", "OWASP ZAP", "Alerts from the latest ZAP scan of the running site."),
     ("django", "Server settings", "Django's own deployment security check: debug mode, secret key, HTTPS and cookie settings."),
     ("headers", "Website security headers", "Whether the live site sends the headers that protect browsers (HTTPS, HSTS, CSP, frame and sniffing protection)."),
     ("github", "GitHub alerts", "Open secret-scanning, Dependabot and code-scanning alerts on the repository."),
@@ -36,7 +35,6 @@ SETUP = {
     "dependencies": "",
     "ci": "Enter the GitHub repository (and a token if it is private) to turn this check on.",
     "sonarqube": "Enter the SonarQube address, project key and token to turn this check on.",
-    "zap": "Enter the ZAP address, the site it scans and the ZAP API key to turn this check on.",
     "django": "",
     "headers": "Enter the public address of the site to turn this check on.",
     "github": "Enter the GitHub repository and an access token (with read access to security alerts) in the CI pipeline settings to turn this check on.",
@@ -90,7 +88,7 @@ def fields_for(check):
 
 def configured(key):
     return {"dependencies": True, "ci": bool(_env("GITHUB_REPO")), "sonarqube": bool(_env("SONARQUBE_URL") and _env("SONARQUBE_PROJECT")),
-            "zap": bool(_env("ZAP_URL") and _env("ZAP_TARGET")), "django": True,
+            "django": True,
             "headers": bool(_env("SITE_URL")), "github": bool(_env("GITHUB_REPO") and _env("GITHUB_TOKEN"))}[key]
 
 
@@ -189,19 +187,6 @@ def _sonarqube():
     items = unique
     return {"state": "issues" if bad else "ok", "counts": counts, "link": f"{base}/dashboard?id={proj}", "items": items,
             "summary": f"Quality gate {gate['status'].lower()}: {counts.get('bugs', 0)} bugs, {counts.get('vulnerabilities', 0)} vulnerabilities, {counts.get('security_hotspots', 0)} hotspots"}
-
-
-def _zap():
-    """The result of the latest OWASP ZAP scan started from Settings > Security scan (see core/zapscan.py)."""
-    from .models import ZapScan
-    scan = ZapScan.objects.filter(status="completed").first()
-    if scan is None:
-        failed = ZapScan.objects.filter(status="failed").first()
-        raise RuntimeError(failed.error[:200] if failed else "No ZAP scan has been run yet. Start one under OWASP ZAP scans below.")
-    counts = {k: int(scan.counts.get(k, 0)) for k in ("High", "Medium", "Low", "Informational")}
-    serious = counts["High"] + counts["Medium"]
-    return {"state": "issues" if serious else "ok", "counts": counts, "link": "",
-            "summary": f"{counts['High']} high, {counts['Medium']} medium, {counts['Low']} low alerts in the scan of {scan.target} on {timezone.localtime(scan.finished_at or scan.created_at):%d %B %Y}"}
 
 
 _DEPLOY_CHECK = (
@@ -314,7 +299,7 @@ def _github():
             "summary": text + (f" ({'; '.join(notes)})" if notes else "")}
 
 
-RUN = {"dependencies": _dependencies, "ci": _ci, "sonarqube": _sonarqube, "zap": _zap, "django": _django, "headers": _headers, "github": _github}
+RUN = {"dependencies": _dependencies, "ci": _ci, "sonarqube": _sonarqube, "django": _django, "headers": _headers, "github": _github}
 
 
 def last(key):
@@ -381,7 +366,6 @@ def solve(check=None):
 TODO = {
     "ci": "Open the failing run on GitHub (link below), read the red step, fix the code or the test, and push again. The check turns green when the next run passes.",
     "sonarqube": "Open the project in SonarQube (link below), look at the failed conditions of the quality gate (bugs, vulnerabilities, security hotspots), fix those lines in the code and run the analysis again.",
-    "zap": "Open the ZAP report (link below), start with the High and Medium alerts, fix each one in the code or the web server settings, and run the ZAP scan again.",
     "django": "Open the list of server settings (Settings > Security scan) and set each one in the server environment or config/settings.py, then redeploy.",
     "headers": "Add the missing headers in the web server (nginx) or the app settings, redeploy, then run the check again.",
     "github": "Open the GitHub security page (link below). Rotate any exposed secret first, then update the vulnerable packages and fix the code alerts.",

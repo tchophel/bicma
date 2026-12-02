@@ -10,7 +10,8 @@ type Scan = { id: string; target: string; scan_type: string; authenticated: bool
   created_at: string; finished_at: string | null; started_by: string; retest_of: string | null };
 type Finding = { id: string; alert: string; risk: string; confidence: string; url: string; method: string; param: string; evidence: string; description: string; solution: string; reference: string; cwe: string; status: string; note: string; reopened: boolean };
 type Detail = Scan & { findings: Finding[] };
-type Overview = { configured: boolean; allowed_targets: string[]; active_targets: string[]; exclusions: string[]; authenticated_available: boolean; scans: Scan[] };
+type Field = { key: string; label: string; secret: boolean; placeholder: string; value: string; set: boolean };
+type Overview = { configured: boolean; fields: Field[]; allowed_targets: string[]; active_targets: string[]; exclusions: string[]; authenticated_available: boolean; scans: Scan[] };
 
 const TYPES: [string, string, string][] = [
   ["baseline", "Baseline (passive)", "Crawls the site and reads the responses. Sends no attack traffic."],
@@ -35,6 +36,14 @@ export function ZapScans() {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Detail | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState(false);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  async function saveSettings(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr("");
+    try { await api("/admin/security-checks/config/", { method: "POST", json: { check: "zap", values: vals } }); toast.success("ZAP settings saved."); setEditing(false); setTarget(""); await load(); }
+    catch (x) { setErr((x as ApiError).message); }
+    finally { setBusy(false); }
+  }
 
   const load = async () => { try { setOv(await api<Overview>("/admin/zap/")); } catch (e) { setErr((e as ApiError).message); } };
   useEffect(() => { void load(); }, []);
@@ -69,9 +78,22 @@ export function ZapScans() {
   return (
     <div className="zap">
       <h3 className="scan-details-heading">OWASP ZAP scans</h3>
-      <p className="muted">ZAP does the scanning. Scans only run against the approved targets set under OWASP ZAP › Edit settings, and active scans only against the staging addresses listed there. Alerts are kept here until a retest confirms they are fixed.</p>
+      <p className="muted">ZAP does the scanning. Scans only run against the approved targets set under Edit settings below, and active scans only against the staging addresses listed there. Alerts are kept here until a retest confirms they are fixed.</p>
+      <div className="zap-actions zap-settings-bar">
+        <button type="button" className={ov.configured ? "linklike" : "btn"} onClick={() => { setEditing(!editing); setVals(Object.fromEntries(ov.fields.map((f) => [f.key, f.value]))); }}>{editing ? "Close settings" : ov.configured ? "Edit settings" : "Set up ZAP"}</button>
+      </div>
+      {editing && (
+        <form className="zap-form" onSubmit={saveSettings}>
+          {ov.fields.map((f) => (
+            <label key={f.key}><span>{f.label}</span>
+              <input type={f.secret ? "password" : "text"} autoComplete="off" value={vals[f.key] ?? ""} placeholder={f.secret && f.set ? "Saved. Leave blank to keep it." : f.placeholder}
+                onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} /></label>
+          ))}
+          <div className="zap-actions"><button type="submit" className="btn" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+            <button type="button" className="linklike" onClick={() => setEditing(false)}>Cancel</button></div>
+        </form>)}
       {!ov.configured
-        ? <p className="notice" role="status"><Icon name="lock" size={16} /> ZAP is not set up. In the OWASP ZAP card above, press Set up and enter the ZAP address, the site it scans and the ZAP API key.</p>
+        ? <p className="notice" role="status"><Icon name="lock" size={16} /> ZAP is not set up. Press Set up ZAP and enter the ZAP address, the site it scans and the ZAP API key.</p>
         : <form className="zap-form" onSubmit={start}>
           <label><span>Target</span>
             <input list="zap-targets" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="https://staging.example.bt" required />

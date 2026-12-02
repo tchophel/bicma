@@ -6,6 +6,7 @@
 .zap-check { display: flex !important; align-items: flex-start; gap: 10px !important; grid-column: 1 / -1; }
 .zap-check input { margin-top: 3px; flex: none; }
 .zap-warn { padding: 10px 12px; border: 1px solid #e5484d; border-radius: 10px; background: #fff1f1; }
+.zap-settings-bar { margin: 8px 0; }
 .zap-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; grid-column: 1 / -1; }
 .zap-table td { vertical-align: top; }
 .zap-url { word-break: break-all; }
