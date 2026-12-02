@@ -566,3 +566,124 @@ class StorageReportView(APIView):
         resp = HttpResponse(pdf, content_type="application/pdf")
         resp["Content-Disposition"] = 'attachment; filename="storage-report.pdf"'
         return resp
+
+
+def _zap_scan_dict(s, with_findings=False):
+    d = {"id": str(s.id), "target": s.target, "scan_type": s.scan_type, "authenticated": s.authenticated, "openapi_url": s.openapi_url, "status": s.status,
+         "stage": s.stage, "progress": s.progress, "error": s.error, "counts": s.counts, "created_at": s.created_at, "finished_at": s.finished_at,
+         "started_by": (s.started_by.get_full_name() or s.started_by.email) if s.started_by else "", "retest_of": str(s.retest_of_id) if s.retest_of_id else None}
+    if with_findings:
+        from .zapscan import RISK_ORDER
+        d["findings"] = [{"id": str(f.id), "alert": f.alert, "risk": f.risk, "confidence": f.confidence, "url": f.url, "method": f.method, "param": f.param,
+                          "evidence": f.evidence, "description": f.description, "solution": f.solution, "reference": f.reference, "cwe": f.cwe,
+                          "status": f.status, "note": f.note, "reopened": f.reopened}
+                         for f in sorted(s.findings.all(), key=lambda f: (RISK_ORDER.get(f.risk, 4), f.alert))]
+    return d
+
+
+class ZapScansView(APIView):
+    """Administrator: list the OWASP ZAP scans (with the approved scope) and start a new one."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request):
+        from . import zapscan
+        from .models import ZapScan
+        zapscan.refresh_stale()
+        return Response({**zapscan.settings_summary(), "scans": [_zap_scan_dict(s) for s in ZapScan.objects.select_related("started_by")[:50]]})
+
+    def post(self, request):
+        from . import zapscan
+        d = request.data
+        try:
+            scan = zapscan.create(request.user, str(d.get("target", "")), str(d.get("scan_type", "baseline")), d.get("authenticated") is True,
+                                  str(d.get("openapi_url", "")), d.get("authorized") is True)
+        except zapscan.ScanRefused as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        audit.log(request, "security.zap_scan", entity_type="zap_scan", entity_id=scan.id, detail={"target": scan.target[:200], "type": scan.scan_type, "authenticated": scan.authenticated})
+        return Response(_zap_scan_dict(scan), status=status.HTTP_201_CREATED)
+
+
+class ZapScanDetailView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request, pk):
+        from .models import ZapScan
+        s = ZapScan.objects.filter(pk=pk).first()
+        if s is None:
+            return Response({"detail": "Scan not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(_zap_scan_dict(s, with_findings=True))
+
+
+class ZapScanActionView(APIView):
+    """cancel a running scan, or retest (run the same scan again and compare with the findings marked fixed)."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request, pk, action):
+        from . import zapscan
+        from .models import ZapScan
+        s = ZapScan.objects.filter(pk=pk).first()
+        if s is None:
+            return Response({"detail": "Scan not found."}, status=status.HTTP_404_NOT_FOUND)
+        if action == "cancel":
+            if s.status not in ("queued", "running"):
+                return Response({"detail": "This scan is not running."}, status=status.HTTP_400_BAD_REQUEST)
+            ZapScan.objects.filter(pk=s.pk).update(status="cancelled", stage="Cancelling")
+            audit.log(request, "security.zap_cancel", entity_type="zap_scan", entity_id=s.id)
+            return Response({"ok": True})
+        try:
+            new = zapscan.create(request.user, s.target, s.scan_type, s.authenticated, s.openapi_url, request.data.get("authorized") is True, retest_of=s)
+        except zapscan.ScanRefused as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        audit.log(request, "security.zap_retest", entity_type="zap_scan", entity_id=new.id, detail={"of": str(s.id)})
+        return Response(_zap_scan_dict(new), status=status.HTTP_201_CREATED)
+
+
+class ZapFindingView(APIView):
+    """Track remediation of one alert: open, marked fixed (retest verifies it), or risk accepted (with a reason)."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def patch(self, request, pk):
+        from .models import ZapFinding
+        f = ZapFinding.objects.filter(pk=pk).first()
+        if f is None:
+            return Response({"detail": "Alert not found."}, status=status.HTTP_404_NOT_FOUND)
+        new = request.data.get("status", f.status)
+        if new not in ("open", "fixed", "accepted"):
+            return Response({"detail": "Choose open, fixed or accepted. Verified is set by a retest."}, status=status.HTTP_400_BAD_REQUEST)
+        note = str(request.data.get("note", f.note))[:1000]
+        if new == "accepted" and not note.strip():
+            return Response({"detail": "Write why the risk is accepted."}, status=status.HTTP_400_BAD_REQUEST)
+        f.status, f.note, f.updated_by = new, note, request.user
+        f.save(update_fields=["status", "note", "updated_by", "updated_at"])
+        audit.log(request, "security.zap_finding", entity_type="zap_finding", entity_id=f.id, detail={"status": new})
+        return Response({"ok": True})
+
+
+class ZapReportView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request, pk):
+        from django.http import HttpResponse
+        from . import zapscan
+        from .models import ZapScan
+        s = ZapScan.objects.filter(pk=pk).first()
+        if s is None:
+            return Response({"detail": "Scan not found."}, status=status.HTTP_404_NOT_FOUND)
+        fmt = request.query_params.get("type", "pdf")
+        name = f"zap-scan-{timezone.localtime(s.created_at):%Y%m%d-%H%M}"
+        audit.log(request, "security.zap_report", entity_type="zap_scan", entity_id=s.id, detail={"format": fmt})
+        if fmt == "json":
+            import json
+            resp = HttpResponse(json.dumps(zapscan.findings_json(s), indent=2), content_type="application/json")
+        elif fmt == "html":
+            if not s.html_report:
+                return Response({"detail": "ZAP did not produce an HTML report for this scan."}, status=status.HTTP_404_NOT_FOUND)
+            resp = HttpResponse(s.html_report, content_type="text/html")
+        else:
+            fmt = "pdf"
+            resp = HttpResponse(zapscan.report_pdf(s, by=request.user.get_full_name() or request.user.email), content_type="application/pdf")
+        resp["Content-Disposition"] = f'attachment; filename="{name}.{fmt}"'
+        return resp

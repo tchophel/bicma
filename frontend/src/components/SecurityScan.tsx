@@ -6,6 +6,7 @@ import { useList } from "../useList";
 import { useToast } from "./Toast";
 import { fmt } from "./ui";
 import { focusOnMount } from "./focus";
+import { ZapScans } from "./ZapScans";
 
 type Finding = { package: string; ecosystem: string; version: string; id: string; aliases: string[]; severity: string; summary: string; fixed_in: string; fix: string };
 type Field = { key: string; label: string; secret: boolean; placeholder: string; value: string; set: boolean };
@@ -127,6 +128,7 @@ export function SecurityScan() {
             </div>);
         })}</div>
       </div>
+      <ZapScans />
       <h3 className="scan-details-heading">Dependency details</h3>
       <div className="scan-bar">
         <button type="button" className="btn" disabled={busy} onClick={run}><Icon name="refresh" />{busy ? "Scanning…" : "Scan now"}</button>

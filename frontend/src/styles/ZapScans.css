@@ -1,0 +1,35 @@
+/* Settings > Security scan > OWASP ZAP scans */
+.zap { margin-top: 28px; }
+.zap-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 18px; align-items: start; margin: 14px 0; padding: 18px; border: 1px solid var(--c-border); border-radius: var(--radius); background: #fffaf3; }
+.zap-form label { display: grid; gap: 6px; min-width: 0; }
+.zap-form input:not([type=checkbox]), .zap-form select { width: 100%; min-width: 0; }
+.zap-check { display: flex !important; align-items: flex-start; gap: 10px !important; grid-column: 1 / -1; }
+.zap-check input { margin-top: 3px; flex: none; }
+.zap-warn { padding: 10px 12px; border: 1px solid #e5484d; border-radius: 10px; background: #fff1f1; }
+.zap-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; grid-column: 1 / -1; }
+.zap-table td { vertical-align: top; }
+.zap-url { word-break: break-all; }
+.zap-selected { background: #fff7ea; }
+.zap-row-actions { white-space: nowrap; text-align: right; }
+.zap-progress { position: relative; margin-top: 6px; height: 8px; min-width: 120px; border-radius: 8px; background: #eee3d3; overflow: hidden; }
+.zap-progress i { display: block; height: 100%; background: linear-gradient(90deg, #f58220, #c95a12); transition: width .4s; }
+.zap-progress small { position: absolute; top: 10px; left: 0; white-space: nowrap; color: var(--c-muted); }
+.zap-table .zap-progress { margin-bottom: 18px; }
+.zap-detail { margin-top: 18px; padding: 18px; border: 1px solid var(--c-border); border-radius: var(--radius); background: #fff; }
+.zap-detail-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.zap-detail-head h4 { margin: 0; overflow-wrap: anywhere; }
+.zap-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.zap-f { padding: 12px 14px; border: 1px solid var(--c-border); border-left: 4px solid #e5484d; border-radius: 10px; }
+.zap-f-verified { border-left-color: #2f9e5f; } .zap-f-fixed, .zap-f-accepted { border-left-color: #b8a99a; }
+.zap-f-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.zap-f-head strong { overflow-wrap: anywhere; }
+.zap-f-where { display: block; margin: 4px 0; overflow-wrap: anywhere; }
+.zap-f details { margin: 6px 0; } .zap-f summary { cursor: pointer; color: var(--c-primary, #c95a12); }
+.zap-f details p { overflow-wrap: anywhere; }
+.zap-f-track { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.zap-f-track input { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 600px) {
+  .zap-form, .zap-detail { padding: 12px; }
+  .zap-actions .btn, .zap-f-track .btn { flex: 1 1 auto; justify-content: center; }
+  .zap-row-actions { white-space: normal; }
+}

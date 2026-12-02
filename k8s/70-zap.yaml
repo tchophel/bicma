@@ -1,0 +1,30 @@
+# OWASP ZAP, the scanning engine behind Settings > Security scan > OWASP ZAP. Only the backend uses it (cms-zap:8080, no ingress).
+# Needs ZAP_API_KEY in the cms-secrets secret (kubectl create secret ... --from-literal=ZAP_API_KEY=<long random value>); the backend reads the same key.
+# The image is on Docker Hub: mirror it to the Harbor registry (docker pull zaproxy/zap-stable, tag and push) if the cluster cannot pull from Docker Hub, and change the image below.
+# Approved targets and the staging addresses allowed for active scans are set in Settings > Security scan > OWASP ZAP, not here.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cms-zap, namespace: bcs }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: cms-zap } }
+  template:
+    metadata: { labels: { app: cms-zap } }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: zap
+          image: zaproxy/zap-stable
+          command: ["sh", "-c", "zap.sh -daemon -host 0.0.0.0 -port 8080 -config api.key=$ZAP_API_KEY -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true"]
+          env:
+            - name: ZAP_API_KEY
+              valueFrom: { secretKeyRef: { name: cms-secrets, key: ZAP_API_KEY } }
+          ports: [{ containerPort: 8080 }]
+          readinessProbe: { tcpSocket: { port: 8080 }, initialDelaySeconds: 30, periodSeconds: 10, failureThreshold: 18 }
+          resources: { requests: { cpu: 200m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 2Gi, ephemeral-storage: 2Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: cms-zap, namespace: bcs }
+spec: { selector: { app: cms-zap }, ports: [{ port: 8080 }] }

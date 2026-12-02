@@ -371,3 +371,57 @@ class NdiVerification(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class ZapScan(UUIDModel):
+    """One OWASP ZAP scan started from Settings > Security scan. ZAP does the scanning; this records what was asked and what it found."""
+
+    TYPES = [("baseline", "Baseline (passive)"), ("openapi", "API (OpenAPI)"), ("active", "Active (staging only)")]
+    STATUSES = [("queued", "Queued"), ("running", "Running"), ("completed", "Completed"), ("failed", "Failed"), ("cancelled", "Cancelled")]
+
+    target = models.CharField(max_length=500)
+    scan_type = models.CharField(max_length=12, choices=TYPES, default="baseline")
+    authenticated = models.BooleanField(default=False)
+    openapi_url = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="queued", db_index=True)
+    stage = models.CharField(max_length=120, blank=True)
+    progress = models.PositiveSmallIntegerField(default=0)
+    error = models.TextField(blank=True)
+    counts = models.JSONField(default=dict, blank=True)
+    html_report = models.TextField(blank=True)
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    retest_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="retests")
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class ZapFinding(UUIDModel):
+    """One alert from a ZAP scan, with the remediation status the team tracks. A retest closes (verified) or reopens it."""
+
+    STATUSES = [("open", "Open"), ("fixed", "Marked fixed: retest to verify"), ("verified", "Verified fixed"), ("accepted", "Risk accepted")]
+
+    scan = models.ForeignKey(ZapScan, on_delete=models.CASCADE, related_name="findings")
+    fingerprint = models.CharField(max_length=40, db_index=True)
+    alert = models.CharField(max_length=300)
+    risk = models.CharField(max_length=15, db_index=True)
+    confidence = models.CharField(max_length=15, blank=True)
+    url = models.CharField(max_length=1000, blank=True)
+    method = models.CharField(max_length=10, blank=True)
+    param = models.CharField(max_length=200, blank=True)
+    evidence = models.TextField(blank=True)
+    description = models.TextField(blank=True)
+    solution = models.TextField(blank=True)
+    reference = models.TextField(blank=True)
+    cwe = models.CharField(max_length=10, blank=True)
+    plugin_id = models.CharField(max_length=20, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default="open", db_index=True)
+    note = models.TextField(blank=True)
+    reopened = models.BooleanField(default=False)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["scan", "-updated_at"]

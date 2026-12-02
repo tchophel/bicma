@@ -47,7 +47,11 @@ SETUP = {
 FIELDS = {
     "ci": [("GITHUB_REPO", "GitHub repository (owner/name)", False, "tchophel/bicma"), ("GITHUB_TOKEN", "Access token (only for a private repository)", True, "")],
     "sonarqube": [("SONARQUBE_URL", "SonarQube address", False, "https://sonar.example.bt"), ("SONARQUBE_PROJECT", "Project key", False, ""), ("SONARQUBE_TOKEN", "Access token", True, "")],
-    "zap": [("ZAP_URL", "ZAP address", False, "http://zap:8080"), ("ZAP_TARGET", "Address ZAP scans (the site)", False, "https://cms.example.bt"), ("ZAP_API_KEY", "ZAP API key", True, "")],
+    "zap": [("ZAP_URL", "ZAP address", False, "http://zap:8080"), ("ZAP_TARGET", "Address ZAP scans (the site)", False, "https://cms.example.bt"), ("ZAP_API_KEY", "ZAP API key", True, ""),
+            ("ZAP_ALLOWED_TARGETS", "More approved targets (comma-separated)", False, "https://staging.example.bt"),
+            ("ZAP_ACTIVE_TARGETS", "Active scan targets: staging only (comma-separated)", False, "https://staging.example.bt"),
+            ("ZAP_EXCLUDE", "Never scan these paths (comma-separated patterns)", False, ".*/logout.*,.*/api/admin/.*"),
+            ("ZAP_TEST_EMAIL", "Test account email (for signed-in scans)", False, ""), ("ZAP_TEST_PASSWORD", "Test account password", True, "")],
     "headers": [("SITE_URL", "Public address of the site", False, "https://cms.example.bt")],
 }
 

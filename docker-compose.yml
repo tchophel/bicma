@@ -49,9 +49,9 @@ services:
       SONARQUBE_URL: ${SONARQUBE_URL:-}
       SONARQUBE_PROJECT: ${SONARQUBE_PROJECT:-}
       SONARQUBE_TOKEN: ${SONARQUBE_TOKEN:-}
-      ZAP_URL: ${ZAP_URL:-}
+      ZAP_URL: ${ZAP_URL:-http://zap:8080}
       ZAP_TARGET: ${ZAP_TARGET:-}
-      ZAP_API_KEY: ${ZAP_API_KEY:-}
+      ZAP_API_KEY: ${ZAP_API_KEY:-change-me-zap-key}
       BCRS_API_URL: ${BCRS_API_URL:-}
       CLAMAV_HOST: ${CLAMAV_HOST:-}
       CLAMAV_REQUIRED: ${CLAMAV_REQUIRED:-0}
@@ -114,9 +114,9 @@ services:
       SONARQUBE_URL: ${SONARQUBE_URL:-}
       SONARQUBE_PROJECT: ${SONARQUBE_PROJECT:-}
       SONARQUBE_TOKEN: ${SONARQUBE_TOKEN:-}
-      ZAP_URL: ${ZAP_URL:-}
+      ZAP_URL: ${ZAP_URL:-http://zap:8080}
       ZAP_TARGET: ${ZAP_TARGET:-}
-      ZAP_API_KEY: ${ZAP_API_KEY:-}
+      ZAP_API_KEY: ${ZAP_API_KEY:-change-me-zap-key}
       BCRS_API_URL: ${BCRS_API_URL:-}
       BCRS_API_METHOD: ${BCRS_API_METHOD:-GET}
       BCRS_AUTH_HEADER: ${BCRS_AUTH_HEADER:-Authorization}
@@ -142,6 +142,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  zap:
+    # OWASP ZAP, the scanning engine behind Settings > Security scan > OWASP ZAP. Only the backend reaches it (no published port).
+    image: zaproxy/zap-stable
+    command: zap.sh -daemon -host 0.0.0.0 -port 8080 -config api.key=${ZAP_API_KEY:-change-me-zap-key} -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true
+    restart: unless-stopped
 
   frontend:
     build: ./frontend
