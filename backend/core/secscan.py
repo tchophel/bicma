@@ -289,7 +289,7 @@ def _github():
         try:
             counts[label] = len(_json(f"https://api.github.com/repos/{repo}/{path}/alerts?state=open&per_page=100", h))
         except urllib.error.HTTPError as exc:  # 404/403 = feature off or token lacks permission
-            notes.append(f"{label} alerts unavailable (GitHub answered {exc.code})")
+            notes.append(f"{label} alerts unavailable (GitHub answered {exc.code}" + {401: ": the access token is missing or wrong", 403: ": the token needs read access to security alerts", 404: ": repository not found or the token cannot see it"}.get(exc.code, "") + ")")
             items.append(_github_fix(label, exc.code, repo))
     if not counts:
         return {"state": "error", "counts": {}, "link": "", "items": items, "summary": "; ".join(notes)}
@@ -307,6 +307,19 @@ def last(key):
     return json.loads(raw) if raw else None
 
 
+def _why(exc):
+    """Say what went wrong in words the Administrator can act on."""
+    if isinstance(exc, RuntimeError):
+        return str(exc)
+    if isinstance(exc, urllib.error.HTTPError):
+        hint = {401: "the access token is missing or wrong", 403: "the access token may not have permission, or the rate limit was reached",
+                404: "the address or repository name is wrong, or the repository is private and needs an access token"}.get(exc.code, "check the address and token")
+        return f"The service answered {exc.code}: {hint}. Open Edit settings to fix it."
+    if isinstance(exc, urllib.error.URLError):
+        return "The server could not reach the address. Check it is spelled right and reachable from the server (Edit settings)."
+    return f"Could not run the check ({type(exc).__name__})"
+
+
 def run(key, notify_admins=True):
     """Run one check, store it, and tell the Administrators when it newly finds issues."""
     if not configured(key):
@@ -314,7 +327,7 @@ def run(key, notify_admins=True):
     try:
         res = RUN[key]()
     except Exception as exc:
-        res = {"state": "error", "summary": str(exc) if isinstance(exc, RuntimeError) else f"Could not run the check ({type(exc).__name__})", "counts": {}, "link": ""}
+        res = {"state": "error", "summary": _why(exc), "counts": {}, "link": ""}
     res["checked_at"] = timezone.now().isoformat()
     before = last(key)
     SystemConfiguration.objects.update_or_create(key=f"secscan_{key}", defaults={"value": json.dumps(res), "description": f"Last {key} security check"})

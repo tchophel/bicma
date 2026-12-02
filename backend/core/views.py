@@ -598,7 +598,7 @@ class ZapScansView(APIView):
         from . import zapscan
         d = request.data
         try:
-            scan = zapscan.create(request.user, str(d.get("target", "")), str(d.get("scan_type", "baseline")), d.get("authenticated") is True,
+            scan = zapscan.create(request.user, str(d.get("target", "")) or (zapscan.allowed_targets() or [""])[0], str(d.get("scan_type", "baseline")), d.get("authenticated") is True,
                                   str(d.get("openapi_url", "")), d.get("authorized") is True)
         except zapscan.ScanRefused as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)

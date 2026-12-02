@@ -24,7 +24,7 @@ const FSTATUS: Record<string, string> = { open: "Open", fixed: "Marked fixed", v
 const kind = (s: Scan) => `${TYPES.find((t) => t[0] === s.scan_type)?.[1] ?? s.scan_type}${s.authenticated ? ", signed in" : ""}`;
 
 /** Settings > Security scan > OWASP ZAP: start scans, follow them, track each alert until a retest confirms the fix. */
-export function ZapScans() {
+export function ZapScans({ refresh = 0 }: { refresh?: number }) {
   const toast = useToast();
   const [ov, setOv] = useState<Overview | null>(null);
   const [err, setErr] = useState("");
@@ -46,7 +46,7 @@ export function ZapScans() {
   }
 
   const load = async () => { try { setOv(await api<Overview>("/admin/zap/")); } catch (e) { setErr((e as ApiError).message); } };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [refresh]);
   const running = ov?.scans.some((s) => s.status === "queued" || s.status === "running");
   useEffect(() => {  // follow a running scan
     if (!running) return;

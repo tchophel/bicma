@@ -28,6 +28,26 @@ export function SecurityScan() {
     catch (e) { setErr((e as ApiError).message); }
     finally { setRunning(""); }
   }
+  // Scan everything: every check that is set up, one after another, then an OWASP ZAP baseline scan of the default target.
+  const [all, setAll] = useState<{ step: number; total: number; label: string } | null>(null);
+  const [zapTick, setZapTick] = useState(0);
+  async function scanEverything() {
+    const list = (checks.data?.checks ?? []).filter((c) => c.configured);
+    const total = list.length + 1;
+    setErr(""); setSolveLink("");
+    try {
+      for (const [i, c] of list.entries()) {
+        setAll({ step: i + 1, total, label: c.label });
+        await api("/admin/security-checks/", { method: "POST", json: { check: c.key } });
+      }
+      setAll({ step: total, total, label: "OWASP ZAP scan" });
+      try { await api("/admin/zap/", { method: "POST", json: { scan_type: "baseline" } }); setZapTick((n) => n + 1); }
+      catch (e) { toast.info(`ZAP scan not started: ${(e as ApiError).message}`); }
+      checks.reload(); reload();
+      toast.success("All checks finished. The ZAP scan keeps running below.");
+    } catch (e) { setErr((e as ApiError).message); }
+    finally { setAll(null); }
+  }
   const [pendingSolve, setPendingSolve] = useState<string | null>(null);
   async function solve(check: string) {
     if (running) return;
@@ -72,7 +92,7 @@ export function SecurityScan() {
           <p>Checks the packages this system runs on against the public vulnerability database (OSV) and shows how to fix each finding. Only package names and versions are sent.</p></div></header>
       <div className="scan-checks">
         <div className="scan-checks-head"><h3>Automated checks</h3>
-          <button type="button" className="btn secondary" disabled={!!running} onClick={() => runCheck("")}><Icon name="refresh" />{running === "all" ? "Checking…" : "Check all now"}</button>
+          <button type="button" className="btn" disabled={!!running || !!all} onClick={scanEverything}><Icon name="refresh" />{all ? `Step ${all.step} of ${all.total}: ${all.label}…` : "Scan everything"}</button>
           {(findings.length > 0 || (checks.data?.checks ?? []).some((c) => c.state === "issues" || c.state === "error")) &&
             <button type="button" className="btn" disabled={!!running} onClick={() => setPendingSolve("")}><Icon name="check" />{running === "solve" ? "Starting…" : "Solve"}</button>}
           {(findings.length > 0 || (checks.data?.checks ?? []).some((c) => c.state === "issues" || c.state === "error")) &&
@@ -128,7 +148,7 @@ export function SecurityScan() {
             </div>);
         })}</div>
       </div>
-      <ZapScans />
+      <ZapScans refresh={zapTick} />
       <h3 className="scan-details-heading">Dependency details</h3>
       <div className="scan-bar">
         <button type="button" className="btn" disabled={busy} onClick={run}><Icon name="refresh" />{busy ? "Scanning…" : "Scan now"}</button>
