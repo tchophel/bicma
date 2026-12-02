@@ -192,13 +192,16 @@ def _sonarqube():
 
 
 def _zap():
-    base = _env("ZAP_URL").rstrip("/")
-    q = urllib.parse.urlencode({"baseurl": _env("ZAP_TARGET"), "apikey": _env("ZAP_API_KEY")})
-    s = _json(f"{base}/JSON/alert/view/alertsSummary/?{q}")["alertsSummary"]
-    counts = {k: int(v) for k, v in s.items()}
-    serious = counts.get("High", 0) + counts.get("Medium", 0)
+    """The result of the latest OWASP ZAP scan started from Settings > Security scan (see core/zapscan.py)."""
+    from .models import ZapScan
+    scan = ZapScan.objects.filter(status="completed").first()
+    if scan is None:
+        failed = ZapScan.objects.filter(status="failed").first()
+        raise RuntimeError(failed.error[:200] if failed else "No ZAP scan has been run yet. Start one under OWASP ZAP scans below.")
+    counts = {k: int(scan.counts.get(k, 0)) for k in ("High", "Medium", "Low", "Informational")}
+    serious = counts["High"] + counts["Medium"]
     return {"state": "issues" if serious else "ok", "counts": counts, "link": "",
-            "summary": f"{counts.get('High', 0)} high, {counts.get('Medium', 0)} medium, {counts.get('Low', 0)} low alerts"}
+            "summary": f"{counts['High']} high, {counts['Medium']} medium, {counts['Low']} low alerts in the scan of {scan.target} on {timezone.localtime(scan.finished_at or scan.created_at):%d %B %Y}"}
 
 
 _DEPLOY_CHECK = (
@@ -326,7 +329,7 @@ def run(key, notify_admins=True):
     try:
         res = RUN[key]()
     except Exception as exc:
-        res = {"state": "error", "summary": f"Could not run the check ({type(exc).__name__})", "counts": {}, "link": ""}
+        res = {"state": "error", "summary": str(exc) if isinstance(exc, RuntimeError) else f"Could not run the check ({type(exc).__name__})", "counts": {}, "link": ""}
     res["checked_at"] = timezone.now().isoformat()
     before = last(key)
     SystemConfiguration.objects.update_or_create(key=f"secscan_{key}", defaults={"value": json.dumps(res), "description": f"Last {key} security check"})
