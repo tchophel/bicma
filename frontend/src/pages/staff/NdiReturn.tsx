@@ -24,7 +24,15 @@ export function NdiReturn() {
         if (!alive) return;
         if (r.status === "verified" && r.user) { sessionStorage.removeItem("ndi-pending"); await acceptUser(r.user); navigate("/staff", { replace: true }); return; }
         if (r.status !== "pending") { sessionStorage.removeItem("ndi-pending"); setMessage(r.detail ?? "Sign-in did not complete."); void ndiAlert(r.status, r.detail); return; }
-      } catch (x) { if (alive) setMessage((x as ApiError).message || "Sign-in did not complete."); return; }
+      } catch (x) {
+        if (!alive) return;
+        // The sign-in may already have been completed by the page that was open before the wallet: if so, just go in.
+        try { const me = await api<User>("/auth/me/"); if (alive && me) { sessionStorage.removeItem("ndi-pending"); await acceptUser(me); navigate("/staff", { replace: true }); return; } } catch { /* not signed in */ }
+        if (!alive) return;
+        const m = (x as ApiError).message || "";
+        setMessage(!m || m === "Unknown sign-in request." ? "We could not match this return to your sign-in. Please open the sign-in page in the same browser you started from and try again." : m);
+        return;
+      }
       if (Date.now() > until) { setMessage("This sign-in request has expired."); return; }
       window.setTimeout(poll, 1500);
     };
@@ -33,7 +41,7 @@ export function NdiReturn() {
   }, [acceptUser, navigate]);
 
   return (
-    <div className="card" style={{ maxWidth: 440, margin: "3rem auto", textAlign: "center" }}>
+    <div className="card" style={{ maxWidth: 440, width: "calc(100% - 24px)", margin: "clamp(1rem, 6vh, 3rem) auto", textAlign: "center", overflowWrap: "anywhere" }}>
       {message
         ? <><p className="error" role="alert">{message}</p><Link className="btn" to="/staff">Back to sign in</Link></>
         : <Loader label="Completing your sign-in" />}

@@ -1,4 +1,5 @@
 import Swal from "sweetalert2";
+import "./styles/Alert.css";
 
 type Kind = "error" | "warning" | "info" | "success";
 
@@ -6,7 +7,7 @@ type Kind = "error" | "warning" | "info" | "success";
 export function showAlert(kind: Kind, title: string, text: string) {
   // Auto-close alert: closes itself after a few seconds (a progress bar shows the time left; hovering pauses it).
   return Swal.fire({
-    icon: kind, title, text, timer: 6000, timerProgressBar: true, showConfirmButton: false, allowOutsideClick: true,
+    icon: kind, title, text, timer: 6000, customClass: { popup: `bicma-alert bicma-alert-${kind}`, title: "bicma-alert-title" }, timerProgressBar: true, showConfirmButton: false, allowOutsideClick: true,
     didOpen: (el) => { el.addEventListener("mouseenter", Swal.stopTimer); el.addEventListener("mouseleave", Swal.resumeTimer); },
   });
 }

@@ -1,0 +1,23 @@
+/* SweetAlert2 pop-ups (src/alert.ts), styled to match the portal */
+.bicma-alert { position: relative; overflow: hidden; width: min(92vw, 420px); padding: 34px 28px 28px; border-radius: 20px; background: radial-gradient(120% 90% at 100% 0%, #fff0dc 0%, #fff 55%); box-shadow: 0 24px 60px rgb(80 40 10 / 28%); font-family: inherit; }
+.bicma-alert::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 6px; background: linear-gradient(90deg, #f58220, #ffe500 55%, #2f9e5f); }
+.bicma-alert .swal2-icon { width: 68px; height: 68px; margin: 4px auto 14px; border-width: 3px; }
+.bicma-alert .swal2-icon .swal2-icon-content { font-size: 2.4rem; }
+.bicma-alert-title.swal2-title { padding: 0; margin: 0 0 10px; color: #2d1e13; font-size: 1.45rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.bicma-alert .swal2-html-container { margin: 0; padding: 0; color: #5b4a3e; font-size: .98rem; line-height: 1.6; }
+.bicma-alert .swal2-timer-progress-bar-container { height: 5px; border-radius: 0 0 20px 20px; }
+.bicma-alert .swal2-timer-progress-bar { background: linear-gradient(90deg, #f58220, #c95a12); }
+.bicma-alert.bicma-alert-error .swal2-timer-progress-bar { background: linear-gradient(90deg, #e5484d, #b42318); }
+.bicma-alert .swal2-close:focus { box-shadow: none; }
+.swal2-container.swal2-backdrop-show { background: rgb(45 30 19 / 45%) !important; backdrop-filter: blur(2px); }
+
+/* small phones: keep the pop-up inside the screen and the text readable */
+.swal2-container { padding: 12px !important; }
+.bicma-alert { max-height: calc(100dvh - 24px); overflow-y: auto; word-break: break-word; }
+@media (max-width: 480px) {
+  .bicma-alert { width: calc(100vw - 24px); padding: 28px 18px 22px; border-radius: 16px; }
+  .bicma-alert .swal2-icon { width: 54px; height: 54px; }
+  .bicma-alert .swal2-icon .swal2-icon-content { font-size: 1.9rem; }
+  .bicma-alert-title.swal2-title { font-size: 1.2rem; }
+  .bicma-alert .swal2-html-container { font-size: .92rem; }
+}
