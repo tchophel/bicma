@@ -514,7 +514,7 @@ class SecurityReportView(APIView):
         pdf = secscan.report_pdf(by=request.user.get_full_name() or request.user.email)
         audit.log(request, "security.report", entity_type="settings", entity_id="security_report")
         resp = HttpResponse(pdf, content_type="application/pdf")
-        resp["Content-Disposition"] = 'attachment; filename="security-report.pdf"'
+        resp["Content-Disposition"] = f'attachment; filename="security-report-{timezone.localtime():%Y-%m-%d}.pdf"'
         return resp
 
 
