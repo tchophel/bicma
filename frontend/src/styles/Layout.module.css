@@ -196,3 +196,18 @@
   .mobileNavHead button:focus-visible, .menuBtn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
 }
 @media (max-width: 360px) { .top .brand { font-size: .68rem; } .top .logo { display: none; } }
+
+/* Phone drawer: sized to the visible screen (dvh follows the iPhone address bar), always scrolls up and down, and never lets the page behind it move. */
+@media (max-width: 800px) {
+  .side { display: none; position: fixed; top: 84px; left: 8px; bottom: auto; height: calc(100vh - 92px); height: calc(100dvh - 92px); max-height: calc(100dvh - 92px); box-sizing: border-box; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  .side.sideOpen { display: block; }
+  .side > * { flex-shrink: 0; }
+  .sideBackdrop { inset: 0; top: 76px; touch-action: none; }
+  .main { overflow-x: hidden; }
+}
+
+/* Phone drawer: the side panel as before (not full width), running the full height under the top bar. */
+@media (max-width: 800px) {
+  .side { top: 76px; left: 0; right: auto; width: min(320px, 86vw); height: calc(100vh - 76px); height: calc(100dvh - 76px); max-height: none; border: 0; border-right: 1px solid #ebe5de; border-radius: 0; box-shadow: 0 16px 48px rgb(30 24 18 / 22%); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .sideBackdrop { display: block; }
+}

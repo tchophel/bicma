@@ -147,7 +147,6 @@ export function StaffLayout() {
           <div className={css.mobileNavHead}>
             <span className={css.workspaceIcon}><Icon name="complaint" size={20} /></span>
             <div><strong>BICMA workspace</strong><small>Complaint management</small></div>
-            <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)}><Icon name="close" size={20} /></button>
           </div>
           {groups.map((g, i) => {
             const hasCurrent = g.items.some((n) => pathname === n.to.split("?")[0] || pathname.startsWith(n.to.split("?")[0] + "/"));
