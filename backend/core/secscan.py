@@ -387,6 +387,50 @@ TODO = {
 ERROR_TODO = "The check could not run. In Settings > Security scan, open Edit settings and check the address, project and token, and make sure the tool is running and reachable from the server."
 
 
+def letterhead():
+    """The BICMA letterhead: the national emblem on the left, the authority name in the middle, the BICMA logo on the right.
+    If assets/letterhead.png (the full artwork, with the Dzongkha lines) exists it is used as it is."""
+    from pathlib import Path
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Image, Paragraph, Table, TableStyle
+    assets = Path(__file__).resolve().parent / "assets"
+
+    def img(name, height=None, width=None):
+        path = assets / name
+        if not path.exists():
+            return ""
+        im = Image(str(path))
+        ratio = im.imageWidth / im.imageHeight
+        if width:
+            im.drawWidth, im.drawHeight = width, width / ratio
+        else:
+            im.drawHeight, im.drawWidth = height, height * ratio
+        return im
+
+    full = img("letterhead.png", width=523)
+    if full:
+        return full
+    name = ParagraphStyle("lh", fontName="Times-Bold", fontSize=10.5, leading=15, alignment=TA_CENTER)
+    t = Table([[img("bhutan-emblem.png", 72), [Paragraph("BHUTAN INFOCOMM &amp; MEDIA AUTHORITY", name), Paragraph("MINISTRY OF INDUSTRY, COMMERCE AND EMPLOYMENT", name)], img("bicma-logo.png", 72)]],
+              colWidths=[80, 363, 80])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (0, 0), (0, 0), "LEFT"), ("ALIGN", (2, 0), (2, 0), "RIGHT"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    return t
+
+
+def report_title(title, now, by=""):
+    """The report name and the date, centred under the letterhead."""
+    import html
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import HRFlowable, Paragraph, Spacer
+    big = ParagraphStyle("rt", fontName="Helvetica-Bold", fontSize=17, leading=21, alignment=TA_CENTER, spaceAfter=4)
+    sub = ParagraphStyle("rs", fontName="Helvetica", fontSize=10, leading=14, alignment=TA_CENTER, textColor=colors.HexColor("#444444"))
+    return [HRFlowable(width="100%", thickness=0.75, color=colors.grey, spaceAfter=10), Paragraph(title, big),
+            Paragraph(f"<b>Date:</b> {now:%d %B %Y}, {now:%H:%M}" + (f"<br/>Made for {html.escape(by)}" if by else ""), sub), Spacer(1, 6)]
+
+
 def report_pdf(by=""):
     """A PDF listing everything that is not clear, and what to update or fix for each item."""
     import html
@@ -402,30 +446,8 @@ def report_pdf(by=""):
     mono = ParagraphStyle("mono", parent=small, fontName="Courier", fontSize=7.5, leading=9.5)
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, title="Security report", leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
-    from pathlib import Path
-    from reportlab.lib.enums import TA_CENTER
-    from reportlab.platypus import Image
-    assets = Path(__file__).resolve().parent / "assets"
-
-    def logo(name, height=62):
-        path = assets / name
-        if not path.exists():
-            return ""
-        img = Image(str(path))
-        img.drawHeight, img.drawWidth = height, height * img.imageWidth / img.imageHeight
-        return img
-
-    centred = ParagraphStyle("centred", parent=st["Normal"], alignment=TA_CENTER, leading=14)
-    title = ParagraphStyle("title", parent=st["Title"], fontSize=20, leading=24, spaceAfter=4)
     now = timezone.localtime()
-    header = Table([[logo("bicma-logo.png"),
-                     [Paragraph("BICMA CMS: security report", title),
-                      Paragraph(f"<b>Date:</b> {now:%d %B %Y}, {now:%H:%M}" + (f"<br/>Made for {e(by)}" if by else ""), centred)],
-                     logo("bhutan-emblem.png")]],
-                   colWidths=[90, 360, 90])
-    header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (0, 0), (0, 0), "LEFT"), ("ALIGN", (2, 0), (2, 0), "RIGHT"),
-                                ("LINEBELOW", (0, 0), (-1, 0), 0.75, colors.grey), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
-    flow = [header, Spacer(1, 14)]
+    flow = [letterhead(), Spacer(1, 12), *report_title("Security report", now, by)]
     problems = [c for c in overview() if c["state"] in ("issues", "error")]
     if not problems:
         flow.append(Paragraph("Everything that is set up is clear. Nothing needs updating.", st["Heading2"]))

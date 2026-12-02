@@ -266,35 +266,18 @@ def findings_json(scan):
 
 def report_pdf(scan, by=""):
     import io
-    from pathlib import Path
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from .secscan import letterhead, report_title
     e = lambda v: html.escape(str(v or ""))
     st = getSampleStyleSheet()
     small = ParagraphStyle("small", parent=st["BodyText"], fontSize=8, leading=10)
-    assets = Path(__file__).resolve().parent / "assets"
-
-    def logo(name, h=58):
-        path = assets / name
-        if not path.exists():
-            return ""
-        img = Image(str(path))
-        img.drawHeight, img.drawWidth = h, h * img.imageWidth / img.imageHeight
-        return img
-
-    centred = ParagraphStyle("centred", parent=st["Normal"], alignment=TA_CENTER, leading=14)
-    title = ParagraphStyle("title", parent=st["Title"], fontSize=19, leading=23, spaceAfter=4)
     now = timezone.localtime()
-    header = Table([[logo("bicma-logo.png"), [Paragraph("OWASP ZAP security scan report", title),
-                    Paragraph(f"<b>Date:</b> {now:%d %B %Y}, {now:%H:%M}" + (f"<br/>Made for {e(by)}" if by else ""), centred)], logo("bhutan-emblem.png")]],
-                   colWidths=[90, 360, 90])
-    header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (2, 0), (2, 0), "RIGHT"), ("LINEBELOW", (0, 0), (-1, 0), 0.75, colors.grey), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
     kind = dict(ZapScan.TYPES).get(scan.scan_type, scan.scan_type) + (", signed in as the test account" if scan.authenticated else "")
     finds = sorted(scan.findings.all(), key=lambda f: RISK_ORDER.get(f.risk, 4))
-    flow = [header, Spacer(1, 12),
+    flow = [letterhead(), Spacer(1, 12), *report_title("OWASP ZAP security scan report", now, by),
             Paragraph(f"<b>Target:</b> {e(scan.target)}<br/><b>Scan:</b> {e(kind)}<br/><b>Run:</b> {timezone.localtime(scan.created_at):%d %B %Y %H:%M} ({e(scan.status)})<br/>"
                       f"<b>Alerts:</b> " + ", ".join(f"{n} {k.lower()}" for k, n in scan.counts.items()), st["Normal"]), Spacer(1, 10)]
     if not finds:
