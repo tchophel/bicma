@@ -35,7 +35,7 @@ data:
   NDI_API_AUTH_ENDPOINT: "https://staging.bhutanndi.com/authentication/v1/authenticate"
   NDI_NATS_HOST: "https://natsdemoclient.bhutanndi.com"
   NDI_NATS_PORT: "4222"
-  NDI_REDIRECT_URI: "https://bicma-cms.systems.gov.bt/ndi/return"   # the wallet reopens this page after the user shares; NDI must allow it
+  NDI_REDIRECT_URI: "https://bicma-cms.systems.gov.bt/staff/dashboard"   # the wallet reopens this page after the user shares; NDI must allow it
   NDI_REQUIRE_DATES: "1"   # wallet Date of Birth / Date of Appointment must match the account (when the account has them)
   NDI_FOUNDATIONAL_ID_CRED_DEF_ID: "https://schema.ngotag.com/schemas/fb675203-b317-4675-a657-be7f5d1d57fb"
   # Virus and harmful-content scan of uploads (60-clamav.yaml). Set CLAMAV_REQUIRED to "1" once the scanner pod is Ready:
