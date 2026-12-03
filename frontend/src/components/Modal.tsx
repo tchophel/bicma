@@ -14,10 +14,19 @@ export function Modal({ open, onClose, title, icon = "plus", busy = false, wide 
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+  const busyRef = useRef(busy); busyRef.current = busy;
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  // Click on the backdrop (the dialog element itself) closes it. Wired outside JSX: the dialog is not an interactive control.
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    const h = (e: MouseEvent) => { if (e.target === d && !busyRef.current) closeRef.current(); };
+    d.addEventListener("click", h);
+    return () => d.removeEventListener("click", h);
+  }, []);
   return (
     <dialog ref={ref} className={`modal ${wide ? "wide" : ""}`} aria-labelledby={titleId}
-      onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}
-      onClick={(e) => { if (e.target === ref.current && !busy) onClose(); }}>
+      onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}>
       {open && (
         <div className="modal-card">
           <header className="modal-head">

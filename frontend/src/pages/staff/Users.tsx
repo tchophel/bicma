@@ -4,7 +4,7 @@ import { IconBtn } from "../../components/IconBtn";
 import { Loader } from "../../components/Loader";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api";
 import { Field, PageHeader, initials } from "../../components/ui";
 import { type Division, type Page, type User } from "../../types";
@@ -34,7 +34,16 @@ export function Users() {
     dialogRef.current?.showModal();
   };
   const closeDialog = () => { dialogRef.current?.close(); };
+  const busyRef = useRef(false);
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d) return;
+    const h = (e: MouseEvent) => { if (e.target === d && !busyRef.current) d.close(); };
+    d.addEventListener("click", h);
+    return () => d.removeEventListener("click", h);
+  }, []);
   const [busy, setBusy] = useState(false);
+  busyRef.current = busy;
   const [query, setQuery] = useState("");
   const set = (k: string) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   // Fill the name, designation, phone, email and division from the employee directory (ZESt) as soon as the Employee ID has been
@@ -137,7 +146,7 @@ export function Users() {
         </table></div>
         <div className="users-directory-footer">Showing {visible.length} of {data?.count ?? 0} accounts</div>
       </section>
-      <dialog ref={dialogRef} className="users-dialog" aria-labelledby="create-user-title" onClick={(e) => { if (e.target === dialogRef.current && !busy) closeDialog(); }}>
+      <dialog ref={dialogRef} className="users-dialog" aria-labelledby="create-user-title">
       <section className="card users-create" id="create-user" aria-labelledby="create-user-title">
         <button type="button" className="users-dialog-close icon-btn" aria-label="Close" disabled={busy} onClick={closeDialog}><Icon name="close" size={18} /></button>
         <div className="users-create-intro"><span className="icon-tile"><Icon name="users" size={26} /></span><h2 id="create-user-title">{editing ? "Edit user" : "Create user"}</h2><p>{editing ? "Change this official’s details, role or division." : "Give an official access to the complaint management system."}</p><div className="users-create-note"><Icon name="lock" /><span>Choose their role and division to set the appropriate access.</span></div></div>

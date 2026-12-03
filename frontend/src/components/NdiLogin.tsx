@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faPhoneVolume } from "@fortawesome/free-solid-svg-icons";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
 import type { User } from "../types";
@@ -87,20 +89,28 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+  const closeRef = useRef(close); closeRef.current = close;
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    const h = (e: MouseEvent) => { if (e.target === d) closeRef.current(); };
+    d.addEventListener("click", h);
+    return () => d.removeEventListener("click", h);
+  }, []);
   const mobile = open && isMobile();
   return (
     <>
       <button type="button" className="ndi-btn" onClick={begin} disabled={starting}>
         <img src="/ButtonNDILogo.svg" alt="" width={34} height={34} />
-        <span>Continue with Bhutan NDI</span>
+        <span>Login with Bhutan NDI</span>
       </button>
-      <dialog ref={dialog} className="ndi-popup" aria-label="Continue with Bhutan NDI"
-        onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === dialog.current) close(); }}>
+      <dialog ref={dialog} className="ndi-popup" aria-label="Login with Bhutan NDI"
+        onCancel={(e) => { e.preventDefault(); close(); }}>
         {open && (
           <div className="ndi-card">
             <button type="button" className="ndi-close" aria-label="Close" onClick={close}>×</button>
             {mobile
-              ? <Title>Continue with <span>Bhutan NDI</span> Wallet</Title>
+              ? <Title>Login with <span>Bhutan NDI</span> Wallet</Title>
               : <Title>Scan with <span>Bhutan NDI</span> Wallet</Title>}
             {(!start || start.resumed) && !message && <Loader label={start ? "Checking your sign-in" : "Preparing your sign-in"} />}
             {mobile && start && !start.resumed && !message && (
@@ -138,8 +148,8 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
             </div>
             <p className="ndi-support-title">Get Support</p>
             <p className="ndi-support">
-              <a href="mailto:ndifeedback@bhutanndi.bt"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" rx="2" fill="#5AC994" /><path d="M1.5 2.5 10 8l8.5-5.5" stroke="#fff" strokeWidth="1.6" fill="none" /></svg>ndifeedback@bhutanndi.bt</a>
-              <a href="tel:1199"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#5AC994" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" /></svg>1199</a>
+              <a href="mailto:ndifeedback@bhutanndi.bt"><svg width="18" height="18" fill="#5AC994" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z" /></svg>ndifeedback@bhutanndi.bt</a>
+              <a href="tel:1199"><FontAwesomeIcon icon={faPhoneVolume} color="#5AC994" fixedWidth />1199</a>
             </p>
           </div>
         )}

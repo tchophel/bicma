@@ -134,7 +134,7 @@
 @keyframes fb-draft { from { transform: scale(.97); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet-added.is-draft { animation: none; } }
 .builder-palette { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
-.builder-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; border: 1px solid #f0b27a; background: #fff7ee; color: #8a3f0c; font-size: .85rem; font-weight: 600; cursor: grab; user-select: none; transition: transform .15s, box-shadow .15s; }
+.builder-chip { font-family: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; border: 1px solid #f0b27a; background: #fff7ee; color: #8a3f0c; font-size: .85rem; font-weight: 600; cursor: grab; user-select: none; transition: transform .15s, box-shadow .15s; }
 .builder-chip:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(201,90,18,.2); }
 .builder-chip:active { cursor: grabbing; }
 .sheet-end { margin: 6px 0; padding: 12px; border: 2px dashed #e5d3c0; border-radius: 12px; text-align: center; color: #9a8672; font-size: .85rem; transition: all .15s; }

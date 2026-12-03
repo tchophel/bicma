@@ -142,7 +142,9 @@ function OptionChips({ options, onMove }: { options: string[]; onMove: (from: nu
   return (
     <div className="builder-options reorderable" title="Drag a choice to change the order">
       {options.map((o, i) => (
-        <span key={`${o}-${i}`} draggable className={`${from === i ? "dragging" : ""} ${over === i && from !== i ? "drop-here" : ""}`}
+        <span key={`${o}-${i}`} draggable role="button" tabIndex={0} aria-label={`${o}. Press Alt with the left or right arrow to move it`}
+          onKeyDown={(e) => { if (e.altKey && e.key === "ArrowLeft" && i > 0) { e.preventDefault(); onMove(i, i - 1); } else if (e.altKey && e.key === "ArrowRight" && i < options.length - 1) { e.preventDefault(); onMove(i, i + 1); } }}
+          className={`${from === i ? "dragging" : ""} ${over === i && from !== i ? "drop-here" : ""}`}
           onDragStart={(e) => { e.stopPropagation(); setFrom(i); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", o); }}
           onDragOver={(e) => { if (from !== null) { e.preventDefault(); e.stopPropagation(); setOver(i); } }}
           onDrop={(e) => { if (from === null) return; e.preventDefault(); e.stopPropagation(); const f = from; setFrom(null); setOver(null); if (f !== i) onMove(f, i); }}
@@ -378,11 +380,11 @@ export function FormBuilderPage() {
         <div className="builder-palette" aria-label="Answer types: drag one into the form">
           <b>Drag into the form:</b>
           {KINDS.map((k) => (
-            <span key={k.value} className="builder-chip" draggable title={`${k.label}: ${k.sample}`}
+            <button type="button" key={k.value} className="builder-chip" draggable onClick={() => startNew(k.value)} title={`${k.label}: ${k.sample}`}
               onDragStart={(e) => { setDragKind(k.value); e.dataTransfer.effectAllowed = "copy"; e.dataTransfer.setData("text/plain", k.value); }}
               onDragEnd={() => { setDragKind(null); setOver(null); }}>
               <Icon name={k.icon} size={14} />{k.label}
-            </span>
+            </button>
           ))}
         </div>
         {categories.length > 1 && (

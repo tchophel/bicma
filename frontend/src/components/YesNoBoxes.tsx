@@ -3,10 +3,10 @@ export function YesNoBoxes({ name, value, onChange, invalid, labelledBy }: {
   name: string; value: "Yes" | "No" | ""; onChange: (v: "Yes" | "No" | "") => void; invalid?: boolean; labelledBy?: string;
 }) {
   return (
-    <div className="yn-options" role="group" aria-labelledby={labelledBy} aria-invalid={invalid || undefined}>
+    <div className="yn-options" role="group" aria-labelledby={labelledBy}>
       {(["Yes", "No"] as const).map((opt) => (
         <label key={opt} className="yn-option">
-          <input type="checkbox" name={`${name}-${opt}`} checked={value === opt} onChange={() => onChange(value === opt ? "" : opt)} />
+          <input type="checkbox" name={`${name}-${opt}`} checked={value === opt} aria-invalid={invalid || undefined} onChange={() => onChange(value === opt ? "" : opt)} />
           <span>{opt}</span>
         </label>
       ))}

@@ -30,7 +30,7 @@ export function PublicLayout() {
             <span><strong>BICMA Complaint Portal</strong><small>Bhutan InfoComm and Media Authority</small></span>
           </Link>
           <button type="button" className={pub.menuBtn} aria-label={open ? "Close navigation" : "Open navigation"} aria-expanded={open} aria-controls="public-nav" onClick={() => setOpen(!open)}><Icon name={open ? "close" : "menu"} /></button>
-          <nav id="public-nav" className={pub.nav} aria-label="Public" onClick={() => setOpen(false)}>
+          <nav id="public-nav" className={pub.nav} aria-label="Public">
             <NavLink to="/" end><Icon name="home" />Home</NavLink>
             <NavLink to="/submit"><Icon name="plus" />Submit a Complaint</NavLink>
             <NavLink to="/track"><Icon name="search" />Track a Complaint</NavLink>
@@ -143,7 +143,7 @@ export function StaffLayout() {
       </header>
       <div className={css.body}>
         {open && <button type="button" className={css.sideBackdrop} aria-label="Close navigation" onClick={() => setOpen(false)} />}
-        <nav id="sidebar" aria-label="Staff" className={`${css.side} ${open ? css.sideOpen : ""}`} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setOpen(false); }}>
+        <nav id="sidebar" aria-label="Staff" className={`${css.side} ${open ? css.sideOpen : ""}`}>
           <div className={css.mobileNavHead}>
             <span className={css.workspaceIcon}><Icon name="complaint" size={20} /></span>
             <div><strong>BICMA workspace</strong><small>Complaint management</small></div>
