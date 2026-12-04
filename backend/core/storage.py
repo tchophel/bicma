@@ -1,6 +1,5 @@
 """Settings > Storage: how much space the system uses, what takes the most, and a PDF of it for the Administrator."""
 import os
-import shutil
 
 from django.conf import settings
 from django.db import connection
@@ -47,24 +46,43 @@ def _tables(limit=10):
     return total, rows
 
 
+def _limit_gb(name, default):
+    """Size of a volume in GB. The database and documents volumes are separate disks, and the server cannot read their size
+    from inside the container, so it is set in the config (STORAGE_DB_LIMIT_GB, STORAGE_FILES_LIMIT_GB) to match the volume claims."""
+    try:
+        return max(0.001, float(os.environ.get(name) or default))
+    except ValueError:
+        return float(default)
+
+
+def _volume(used, limit_gb):
+    total = int(limit_gb * 1024 ** 3)
+    return {"total": total, "used": int(used), "free": max(0, total - int(used)), "used_pct": min(100, round(used * 100 / total)) if total else 0}
+
+
 def overview():
     from complaints.models import Attachment
     from django.db.models import Count, Sum
-    disk = shutil.disk_usage(str(settings.MEDIA_ROOT) if os.path.isdir(str(settings.MEDIA_ROOT)) else "/")
     db_bytes, tables = _tables()
     folders = _folders()
     files_bytes = sum(f["bytes"] for f in folders)
+    disk = _volume(db_bytes, _limit_gb("STORAGE_DB_LIMIT_GB", 5))  # the DATABASE volume, never the disk of the machine the server runs on
+    docs = _volume(files_bytes, _limit_gb("STORAGE_FILES_LIMIT_GB", 10))
     biggest = [{"id": str(a.pk), "name": a.original_name, "bytes": a.size, "type": a.content_type, "visibility": a.visibility,
                 "reference": a.complaint.reference, "added": a.created_at.isoformat()}
                for a in Attachment.objects.select_related("complaint").order_by("-size")[:15]]
     kinds = [{"type": k["content_type"] or "unknown", "bytes": k["total"] or 0, "files": k["n"]}
              for k in Attachment.objects.values("content_type").annotate(total=Sum("size"), n=Count("id")).order_by("-total")[:8]]
-    used_pct = round(disk.used * 100 / disk.total) if disk.total else 0
+    used_pct = disk["used_pct"]
     tips = []
     if used_pct >= 85:
-        tips.append(f"The disk is {used_pct}% full. Add disk space or free some soon, before uploads and the database fail.")
+        tips.append(f"The database volume is {used_pct}% full. Expand it soon, before the database stops accepting writes.")
     elif used_pct >= 70:
-        tips.append(f"The disk is {used_pct}% full. Plan to add space.")
+        tips.append(f"The database volume is {used_pct}% full. Plan to expand it.")
+    if docs["used_pct"] >= 85:
+        tips.append(f"The documents volume is {docs['used_pct']}% full. Expand it soon, before uploads fail.")
+    elif docs["used_pct"] >= 70:
+        tips.append(f"The documents volume is {docs['used_pct']}% full. Plan to expand it.")
     if biggest and biggest[0]["bytes"] >= 10 * 1024 * 1024:
         tips.append(f"The biggest document is {human(biggest[0]['bytes'])} ({biggest[0]['name']}, {biggest[0]['reference']}). Ask for a smaller or compressed copy of very large scans and videos.")
     if files_bytes > db_bytes * 2:
@@ -75,7 +93,7 @@ def overview():
     from complaints import compress
     return {"checked_at": timezone.now().isoformat(),
             "compress": {"enabled": compress.enabled(), "waiting": compress.waiting(), "saved": compress.saved()},
-            "disk": {"total": disk.total, "used": disk.used, "free": disk.free, "used_pct": used_pct},
+            "disk": disk, "docs_volume": docs,
             "database": {"bytes": db_bytes, "tables": tables},
             "files": {"bytes": files_bytes, "count": sum(f["files"] for f in folders), "folders": folders, "kinds": kinds, "biggest": biggest},
             "tips": tips}
@@ -103,8 +121,8 @@ def report_pdf(by=""):
     flow = [Paragraph("BICMA CMS: storage report", st["Title"]),
             Paragraph(f"Made {timezone.localtime():%Y-%m-%d %H:%M}" + (f" for {e(by)}" if by else ""), st["Normal"]), Spacer(1, 10),
             Paragraph("Summary", st["Heading2"]),
-            table(["Item", "Size"], [["Disk total", human(d["total"])], ["Disk used", f"{human(d['used'])} ({d['used_pct']}%)"], ["Disk free", human(d["free"])],
-                                     ["Database", human(o["database"]["bytes"])], ["Uploaded documents", f"{human(o['files']['bytes'])} in {o['files']['count']} files"]], [200, 340]),
+            table(["Item", "Size"], [["Database volume", human(d["total"])], ["Database used", f"{human(d['used'])} ({d['used_pct']}%)"], ["Database free", human(d["free"])],
+                                     ["Documents volume", human(o["docs_volume"]["total"])], ["Documents used", f"{human(o['files']['bytes'])} ({o['docs_volume']['used_pct']}%) in {o['files']['count']} files"]], [200, 340]),
             Spacer(1, 10), Paragraph("What to do", st["Heading2"])]
     flow += [Paragraph("- " + e(t), small) for t in o["tips"]]
     flow += [Spacer(1, 10), Paragraph("Uploaded documents by folder", st["Heading2"]),

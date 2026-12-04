@@ -7,7 +7,8 @@ import { fmt } from "./ui";
 
 type Storage = {
   checked_at: string;
-  disk: { total: number; used: number; free: number; used_pct: number };
+  disk: { total: number; used: number; free: number; used_pct: number };  // the database volume
+  docs_volume: { total: number; used: number; free: number; used_pct: number };
   database: { bytes: number; tables: { table: string; bytes: number; rows: number }[] };
   files: { bytes: number; count: number; folders: { name: string; bytes: number; files: number }[]; kinds: { type: string; bytes: number; files: number }[];
     biggest: { id: string; name: string; bytes: number; reference: string; visibility: string; added: string }[] };
@@ -22,7 +23,7 @@ function human(n: number) {
   return `${i ? n.toFixed(1) : n.toFixed(0)} ${units[i]}`;
 }
 
-/** Settings > Storage: disk use, what takes the most space, and a PDF of it. */
+/** Settings > Storage: database and documents volume use, what takes the most space, and a PDF of it. */
 export function StoragePanel() {
   const { data, err, loading, reload } = useList<Storage>("/admin/storage/");
   const toast = useToast();
@@ -53,10 +54,11 @@ export function StoragePanel() {
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       {data && <>
-        <div className="storage-disk" role="img" aria-label={`Disk ${pct}% full`}>
+        <div className="storage-disk" role="img" aria-label={`Database ${pct}% full`}>
           <div className={`storage-disk-bar ${tone}`} style={{ width: `${pct}%` }} />
         </div>
-        <p><strong>{pct}% of the disk is used.</strong> {human(data.disk.used)} used of {human(data.disk.total)}, {human(data.disk.free)} free.</p>
+        <p><strong>{pct}% of the database space is used.</strong> {human(data.disk.used)} used of {human(data.disk.total)}, {human(data.disk.free)} free.</p>
+        <p className="muted">Uploaded documents: {data.docs_volume.used_pct}% of their volume ({human(data.docs_volume.used)} of {human(data.docs_volume.total)}).</p>
         <div className="storage-cards">
           <div className="scan-card"><strong>Database</strong><p>{human(data.database.bytes)}</p><small className="muted">Complaints, users, logs</small></div>
           <div className="scan-card"><strong>Uploaded documents</strong><p>{human(data.files.bytes)}</p><small className="muted">{data.files.count} files</small></div>
