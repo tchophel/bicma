@@ -6,6 +6,7 @@ Built-in checks need no extra software:
   * images are fully decoded (broken or booby-trapped images fail) and may not carry embedded scripts;
   * PDFs that run JavaScript, launch programs or embed files are refused;
   * Word / Excel / PowerPoint files with macros, ActiveX or embedded programs are refused, and zip "bombs" too;
+  * a "plain text" or CSV file containing script or program tags (e.g. a web shell saved as .txt) is refused;
   * the standard antivirus test file (EICAR) is refused.
 If a ClamAV server is configured (CLAMAV_HOST), the file is also scanned with it. These checks are strong but not a
 replacement for a full antivirus: enabling ClamAV is recommended in production.
@@ -67,6 +68,8 @@ def _check_type(ext, data):
         sample = data[:65536]
         if b"\x00" in sample or sum(1 for b in sample if b < 9 or 13 < b < 32) > max(8, len(sample) // 50):
             raise Unsafe("it is not a plain text file")
+        if SCRIPT_RE.search(data):
+            raise Unsafe("it contains script or program code, not plain text")
 
 
 def _check_image(ext, data):
