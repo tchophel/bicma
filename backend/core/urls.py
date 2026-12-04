@@ -24,7 +24,6 @@ urlpatterns = [
     path("admin/security-scan/", views.SecurityScanView.as_view()),
     path("admin/storage/", views.StorageView.as_view()),
     path("admin/storage-report/", views.StorageReportView.as_view()),
-    path("admin/security-solve/", views.SecuritySolveView.as_view()),
     path("admin/security-report/", views.SecurityReportView.as_view()),
     path("admin/zap/", views.ZapScansView.as_view()),
     path("admin/zap/findings/<uuid:pk>/", views.ZapFindingView.as_view()),

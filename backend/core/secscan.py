@@ -5,8 +5,7 @@ not_configured. They are re-checked every day by the scheduler, and the Administ
 newly finds issues. Address and credentials are typed into Settings (.env works as a fallback):
 
   Dependencies   built in (OSV, see depscan.py), nothing to set up
-  CI build       GitLab: GITLAB_URL, GITLAB_PROJECT=group/subgroup/name, GITLAB_TOKEN (read_api)
-                 or GitHub: GITHUB_REPO=owner/name   [GITHUB_TOKEN for a private repository]. GitLab wins when both are set.
+  CI build       GITLAB_URL, GITLAB_PROJECT=group/subgroup/name, GITLAB_TOKEN (read_api)
   SonarQube      SONARQUBE_URL, SONARQUBE_PROJECT, SONARQUBE_TOKEN
   OWASP ZAP      ZAP_URL, ZAP_TARGET (the address ZAP scanned), ZAP_API_KEY
 """
@@ -26,7 +25,7 @@ log = logging.getLogger(__name__)
 
 CHECKS = [
     ("dependencies", "Dependency vulnerabilities", "Known vulnerabilities in the packages the system is built from (OSV database)."),
-    ("ci", "CI pipeline", "Result of the latest build and test run (GitLab CI, or GitHub Actions)."),
+    ("ci", "CI pipeline", "Result of the latest build and test run on GitLab CI."),
     ("sonarqube", "SonarQube", "Code quality gate, bugs and security hotspots."),
     ("django", "Server settings", "Django's own deployment security check: debug mode, secret key, HTTPS and cookie settings."),
     ("headers", "Website security headers", "Whether the live site sends the headers that protect browsers (HTTPS, HSTS, CSP, frame and sniffing protection)."),
@@ -35,11 +34,10 @@ CHECKS = [
 ]
 SETUP = {
     "dependencies": "",
-    "ci": "Enter the GitLab address, project path and an access token (or a GitHub repository) to turn this check on.",
+    "ci": "Enter the GitLab address, project path and an access token to turn this check on.",
     "sonarqube": "Enter the SonarQube address, project key and token to turn this check on.",
     "django": "",
     "headers": "Enter the public address of the site to turn this check on.",
-    "github": "Enter the GitHub repository and an access token (with read access to security alerts) in the CI pipeline settings to turn this check on.",
     "gitlab": "Enter the GitLab address, project path and an access token (read_api) to turn this check on.",
     "k6": "Enter the address to test to turn this check on.",
 }
@@ -48,8 +46,7 @@ SETUP = {
 # What each check needs: (setting name, label, secret?). Typed into Settings; a value in .env is used when none is saved there.
 FIELDS = {
     "ci": [("GITLAB_URL", "GitLab address", False, "https://code.neyduetewa.gov.bt"), ("GITLAB_PROJECT", "GitLab project path (group/subgroup/name)", False, "govtech/fy-26-27/bicma-complaint-system/bicma"),
-           ("GITLAB_TOKEN", "GitLab access token (read_api)", True, ""),
-           ("GITHUB_REPO", "GitHub repository (owner/name)", False, "tchophel/bicma"), ("GITHUB_TOKEN", "Access token (only for a private repository)", True, "")],
+           ("GITLAB_TOKEN", "GitLab access token (read_api)", True, "")],
     "sonarqube": [("SONARQUBE_URL", "SonarQube address", False, "https://sonar.example.bt"), ("SONARQUBE_PROJECT", "Project key", False, ""), ("SONARQUBE_TOKEN", "Access token", True, "")],
     "zap": [("ZAP_URL", "ZAP address", False, "http://zap:8080"), ("ZAP_TARGET", "Address ZAP scans (the site)", False, "https://cms.example.bt"), ("ZAP_API_KEY", "ZAP API key", True, ""),
             ("ZAP_ALLOWED_TARGETS", "More approved targets (comma-separated)", False, "https://staging.example.bt"),
@@ -97,9 +94,9 @@ def fields_for(check):
 
 
 def configured(key):
-    return {"dependencies": True, "ci": bool(_env("GITLAB_PROJECT") or _env("GITHUB_REPO")), "sonarqube": bool(_env("SONARQUBE_URL") and _env("SONARQUBE_PROJECT")),
+    return {"dependencies": True, "ci": bool(_env("GITLAB_PROJECT")), "sonarqube": bool(_env("SONARQUBE_URL") and _env("SONARQUBE_PROJECT")),
             "django": True,
-            "headers": bool(_env("SITE_URL")), "github": bool(_env("GITHUB_REPO") and _env("GITHUB_TOKEN")),
+            "headers": bool(_env("SITE_URL")),
             "gitlab": bool(_env("GITLAB_PROJECT") and _env("GITLAB_TOKEN")), "k6": bool(_env("LOADTEST_TARGET") or _env("SITE_URL"))}[key]
 
 
@@ -115,7 +112,7 @@ def _dependency_items(findings):
         if f["fixed_in"]:
             how = (f"Upgrade {f['package']} from {f['version']} to {f['fixed_in']} or later (one upgrade fixes every issue in this package): {f['fix']}. "
                    f"Then run the tests and rebuild the images.")
-            verdict = "auto"  # the Solve button opens a pull request that makes this upgrade
+            verdict = "decide"
         else:
             how = (f"No fixed version of {f['package']} has been published yet. Read the advisory, then either avoid the affected feature, "
                    f"replace the package, or accept the risk until a fix is released.")
@@ -156,28 +153,15 @@ def _gitlab_ci():
 
 
 def _ci():
-    if _env("GITLAB_PROJECT"):
-        return _gitlab_ci()
-    h = {"Accept": "application/vnd.github+json"}
-    if _env("GITHUB_TOKEN"):
-        h["Authorization"] = f"Bearer {_env('GITHUB_TOKEN')}"
-    runs = _json(f"https://api.github.com/repos/{_env('GITHUB_REPO')}/actions/runs?per_page=1", h).get("workflow_runs", [])
-    if not runs:
-        return {"state": "error", "summary": "No pipeline run found yet", "counts": {}, "link": ""}
-    r = runs[0]
-    name = f"{r.get('name', 'Pipeline')} on {r.get('head_branch', '')}"
-    if r["status"] != "completed":
-        return {"state": "ok", "summary": f"{name}: running", "counts": {}, "link": r["html_url"]}
-    good = r["conclusion"] == "success"
-    return {"state": "ok" if good else "issues", "summary": f"{name}: {r['conclusion']}", "counts": {}, "link": r["html_url"]}
+    return _gitlab_ci()
 
 
-# What to do about each SonarQube rule. verdict: "auto" = the Solve button can fix it, "decide" = needs a person's choice,
-# "safe" = not a real problem here, mark it Safe/Accepted in SonarQube. Matched on the rule number (S6505 is the same for docker and GitHub files).
+# What to do about each SonarQube rule. verdict: "decide" = needs a person's choice,
+# "safe" = not a real problem here, mark it Safe/Accepted in SonarQube. Matched on the rule number (S6505 is the same for docker and CI files).
 RULE_HELP = {
-    "S9011": ("auto", "Add type=\"button\" or type=\"submit\" to the button."),
-    "S9383": ("auto", "Put void in front of the call, or add .catch() so a failure is handled."),
-    "S6443": ("auto", "Do not pass the state variable to its own setter. Keep a copy of the old value first."),
+    "S9011": ("decide", "Add type=\"button\" or type=\"submit\" to the button."),
+    "S9383": ("decide", "Put void in front of the call, or add .catch() so a failure is handled."),
+    "S6443": ("decide", "Do not pass the state variable to its own setter. Keep a copy of the old value first."),
     "S6470": ("decide", "COPY . . can copy secrets into the image. A .dockerignore keeps .env, .git and keys out (added). If it is in place, mark this issue Safe in SonarQube."),
     "S8543": ("decide", "Packages are installed without a lock file. Use npm ci with package-lock.json so exact versions are installed."),
     "S8544": ("decide", "Packages are installed without locked versions. Create a pinned lock file for the Python packages (pip-compile --generate-hashes) and install with --require-hashes, or accept the risk."),
@@ -188,7 +172,7 @@ RULE_HELP = {
     "S6865": ("decide", "Set automountServiceAccountToken: false on the pod (done in k8s/)."),
     "S6864": ("decide", "Set a memory limit on the container (done in k8s/)."),
     "S6870": ("decide", "Set an ephemeral-storage limit on the container (done in k8s/)."),
-    "S7630": ("auto", "Do not put workflow inputs straight into a command. Pass them through an environment variable."),
+    "S7630": ("decide", "Do not put workflow inputs straight into a command. Pass them through an environment variable."),
 }
 
 
@@ -285,51 +269,6 @@ def _headers():
     n = len(problems)
     return {"state": "issues" if n else "ok", "counts": {"missing": n}, "link": "", "items": problems,
             "summary": f"{n} security header problem{'s' if n != 1 else ''} on {url}" if n else f"All the standard security headers are present on {url}"}
-
-
-GITHUB_ALERTS = {
-    "secrets": ("Secret scanning alerts", "secret-scanning", "Secret scanning alerts: Read"),
-    "dependabot": ("Dependabot alerts", "dependabot", "Dependabot alerts: Read"),
-    "code": ("Code scanning alerts", "code-scanning", "Code scanning alerts: Read"),
-}
-
-
-def _github_fix(label, code, repo):
-    """Plain-language steps for an alert type GitHub would not show, written from the answer GitHub gave."""
-    title, _, perm = GITHUB_ALERTS[label]
-    settings_page = f"https://github.com/{repo}/settings/security_analysis"
-    if code == 401:
-        how = "GitHub does not accept the access token (wrong, expired or revoked). Create a new token and save it under Edit settings."
-        link = "https://github.com/settings/personal-access-tokens"
-    elif code == 404:
-        how = (f"{title} are not switched on for this repository, or the repository name is wrong. Open the repository's Settings > Code security "
-               f"and turn the feature on (private repositories may need GitHub Code Security / Secret Protection), then check again.")
-        link = settings_page
-    else:  # 403 and anything else: the token is not allowed to read them
-        how = (f"The token is not allowed to read {title.lower()}. Create a fine-grained token for this repository with the permission \"{perm}\" "
-               f"(or a classic token with the security_events scope), save it under Edit settings, and check again. "
-               f"If it still fails, make sure the feature is switched on in the repository's Settings > Code security.")
-        link = "https://github.com/settings/personal-access-tokens"
-    return {"verdict": "decide", "how": how, "severity": "MAJOR", "type": "ACCESS", "file": title, "line": 0,
-            "message": f"GitHub answered {code}, so these alerts cannot be checked yet.", "rule": f"github-{label}-{code}", "link": link}
-
-
-def _github():
-    h = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {_env('GITHUB_TOKEN')}", "X-GitHub-Api-Version": "2022-11-28"}
-    repo = _env("GITHUB_REPO")
-    counts, notes, items = {}, [], []
-    for label, (_, path, _) in GITHUB_ALERTS.items():
-        try:
-            counts[label] = len(_json(f"https://api.github.com/repos/{repo}/{path}/alerts?state=open&per_page=100", h))
-        except urllib.error.HTTPError as exc:  # 404/403 = feature off or token lacks permission
-            notes.append(f"{label} alerts unavailable (GitHub answered {exc.code}" + {401: ": the access token is missing or wrong", 403: ": the token needs read access to security alerts", 404: ": repository not found or the token cannot see it"}.get(exc.code, "") + ")")
-            items.append(_github_fix(label, exc.code, repo))
-    if not counts:
-        return {"state": "error", "counts": {}, "link": "", "items": items, "summary": "; ".join(notes)}
-    total = sum(counts.values())
-    text = f"{counts.get('secrets', 0)} exposed secrets, {counts.get('dependabot', 0)} dependency alerts, {counts.get('code', 0)} code alerts"
-    return {"state": "issues" if total else "ok", "counts": counts, "link": f"https://github.com/{repo}/security", "items": items,
-            "summary": text + (f" ({'; '.join(notes)})" if notes else "")}
 
 
 # ---- GitLab: security alerts and the k6 load test ---------------------------------------------------------------
@@ -437,7 +376,7 @@ def _k6():
     return {"state": "never", "counts": {}, "link": "", "items": [], "summary": "Not run yet. Press Run load test."}
 
 
-RUN = {"dependencies": _dependencies, "ci": _ci, "sonarqube": _sonarqube, "django": _django, "headers": _headers, "github": _github, "gitlab": _gitlab, "k6": _k6}
+RUN = {"dependencies": _dependencies, "ci": _ci, "sonarqube": _sonarqube, "django": _django, "headers": _headers, "gitlab": _gitlab, "k6": _k6}
 
 
 def last(key):
@@ -493,29 +432,6 @@ def run_all():
     return {k: run(k) for k, _, _ in CHECKS if k != "k6"}  # a load test is only ever started by hand
 
 
-def solve(check=None):
-    """Start the "Auto fix" GitHub workflow, which opens a pull request with the fixes. Returns (ok, message, link)."""
-    what = {None: "all", "": "all", "dependencies": "packages", "sonarqube": "code"}.get(check)
-    if what is None:
-        return False, "This check cannot be fixed automatically. Open its report and fix what it lists.", ""
-    repo, token = _env("GITHUB_REPO"), _env("GITHUB_TOKEN")
-    if not repo or not token:
-        return False, "Enter the GitHub repository and an access token (with Actions: read and write) in the CI pipeline settings first.", ""
-    api = f"https://api.github.com/repos/{repo}"
-    hdr = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-    try:
-        branch = _json(api, hdr)["default_branch"]
-        body = {"ref": branch, "inputs": {"what": what, "sonar_url": _env("SONARQUBE_URL").rstrip("/"), "sonar_project": _env("SONARQUBE_PROJECT")}}
-        urllib.request.urlopen(urllib.request.Request(f"{api}/actions/workflows/auto-fix.yml/dispatches", data=json.dumps(body).encode(),
-                                                      headers={**hdr, "Content-Type": "application/json"}, method="POST"), timeout=20)
-    except urllib.error.HTTPError as exc:
-        why = {401: "the token is not accepted", 403: "the token needs the permission Actions: read and write", 404: "the workflow auto-fix.yml was not found on the default branch (push it first) or the token cannot see the repository", 422: "GitHub refused the request (is auto-fix.yml on the default branch?)"}.get(exc.code, f"GitHub answered {exc.code}")
-        return False, f"Could not start the fix: {why}.", ""
-    except Exception as exc:
-        return False, f"Could not reach GitHub ({type(exc).__name__}).", ""
-    return True, "The fix has started. In a few minutes a pull request appears on GitHub. Review it, merge it, then redeploy.", f"https://github.com/{repo}/actions/workflows/auto-fix.yml"
-
-
 TODO = {
     "ci": "Open the failing pipeline (link below), read the red step, fix the code or the test, and push again. The check turns green when the next run passes.",
     "sonarqube": "Open the project in SonarQube (link below), look at the failed conditions of the quality gate (bugs, vulnerabilities, security hotspots), fix those lines in the code and run the analysis again.",
@@ -523,7 +439,6 @@ TODO = {
     "headers": "Add the missing headers in the web server (nginx) or the app settings, redeploy, then run the check again.",
     "gitlab": "Open the GitLab vulnerability report (link below). Rotate any exposed secret first, then upgrade the vulnerable packages and fix the code findings.",
     "k6": "Check the backend and ingress logs for errors during the run and the pod CPU and memory, fix the cause, then press Run load test again.",
-    "github": "Open the GitHub security page (link below). Rotate any exposed secret first, then update the vulnerable packages and fix the code alerts.",
     "dependencies": "Update the packages listed below to the shown version, run the tests, then rebuild and redeploy the images.",
 }
 ERROR_TODO = "The check could not run. In Settings > Security scan, open Edit settings and check the address, project and token, and make sure the tool is running and reachable from the server."
@@ -605,10 +520,10 @@ def report_pdf(by=""):
                 flow.append(Paragraph(f"{e(c['label'])} report: {e(c['link'])}", small))
     sonar = (last("sonarqube") or {}).get("items") or []
     if sonar:
-        titles = {"auto": "Solve can fix these", "decide": "Needs your decision", "safe": "Not a real problem: mark as Safe in SonarQube"}
+        titles = {"decide": "Needs your decision", "safe": "Not a real problem: mark as Safe in SonarQube"}
         flow += [Spacer(1, 12), Paragraph("Code issues (SonarQube)", st["Heading2"]),
                  Paragraph(f"{len(sonar)} issues. Grouped by what to do about them.", small)]
-        for verdict in ("auto", "decide", "safe"):
+        for verdict in ("decide", "decide", "safe"):
             groups = {}
             for it in sonar:
                 if it["verdict"] == verdict:

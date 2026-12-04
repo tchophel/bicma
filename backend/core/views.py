@@ -317,9 +317,6 @@ class SecurityChecksConfigView(APIView):
         if key not in secscan.FIELDS:
             return Response({"detail": "Unknown check."}, status=status.HTTP_400_BAD_REQUEST)
         values = request.data.get("values") or {}
-        repo = str(values.get("GITHUB_REPO", "")).strip()
-        if key == "ci" and repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
-            return Response({"detail": "Enter the repository as owner/name."}, status=status.HTTP_400_BAD_REQUEST)
         gl = str(values.get("GITLAB_PROJECT", "")).strip()
         if key in ("ci", "gitlab", "k6") and gl and not re.fullmatch(r"[\w.-]+(/[\w.-]+)+", gl):
             return Response({"detail": "Enter the GitLab project as group/subgroup/name."}, status=status.HTTP_400_BAD_REQUEST)
@@ -528,18 +525,6 @@ class SecurityReportView(APIView):
         resp = HttpResponse(pdf, content_type="application/pdf")
         resp["Content-Disposition"] = f'attachment; filename="security-report-{timezone.localtime():%Y-%m-%d}.pdf"'
         return resp
-
-
-class SecuritySolveView(APIView):
-    """Administrator: Solve button. Starts the GitHub job that opens a pull request with the fixes."""
-
-    permission_classes = [IsSuperAdmin]
-
-    def post(self, request):
-        from . import secscan
-        ok, message, link = secscan.solve(request.data.get("check"))
-        audit.log(request, "security.solve", entity_type="settings", entity_id="security_solve", detail={"started": ok})
-        return Response({"started": ok, "message": message, "link": link}, status=200 if ok else 400)
 
 
 class StorageView(APIView):
