@@ -30,7 +30,8 @@ CHECKS = [
     ("sonarqube", "SonarQube", "Code quality gate, bugs and security hotspots."),
     ("django", "Server settings", "Django's own deployment security check: debug mode, secret key, HTTPS and cookie settings."),
     ("headers", "Website security headers", "Whether the live site sends the headers that protect browsers (HTTPS, HSTS, CSP, frame and sniffing protection)."),
-    ("github", "GitHub alerts", "Open secret-scanning, Dependabot and code-scanning alerts on the repository."),
+    ("gitlab", "GitLab security alerts", "Exposed secrets, vulnerable dependencies and code (SAST) findings reported by GitLab for the project."),
+    ("k6", "k6 load test", "Result of the latest k6 load test run by the GitLab pipeline: failed requests and response time."),
 ]
 SETUP = {
     "dependencies": "",
@@ -39,6 +40,8 @@ SETUP = {
     "django": "",
     "headers": "Enter the public address of the site to turn this check on.",
     "github": "Enter the GitHub repository and an access token (with read access to security alerts) in the CI pipeline settings to turn this check on.",
+    "gitlab": "Enter the GitLab address, project path and an access token (read_api) to turn this check on.",
+    "k6": "Enter the GitLab address, project path and an access token (read_api). The pipeline's k6 job writes the result this card shows.",
 }
 
 
@@ -53,6 +56,10 @@ FIELDS = {
             ("ZAP_ACTIVE_TARGETS", "Active scan targets: staging only (comma-separated)", False, "https://staging.example.bt"),
             ("ZAP_EXCLUDE", "Never scan these paths (comma-separated patterns)", False, ".*/logout.*,.*/api/admin/.*"),
             ("ZAP_TEST_EMAIL", "Test account email (for signed-in scans)", False, ""), ("ZAP_TEST_PASSWORD", "Test account password", True, "")],
+    "gitlab": [("GITLAB_URL", "GitLab address", False, "https://code.neyduetewa.gov.bt"), ("GITLAB_PROJECT", "GitLab project path (group/subgroup/name)", False, "govtech/fy-26-27/bicma-complaint-system/bicma"),
+               ("GITLAB_TOKEN", "GitLab access token (read_api)", True, "")],
+    "k6": [("GITLAB_URL", "GitLab address", False, "https://code.neyduetewa.gov.bt"), ("GITLAB_PROJECT", "GitLab project path (group/subgroup/name)", False, "govtech/fy-26-27/bicma-complaint-system/bicma"),
+           ("GITLAB_TOKEN", "GitLab access token (read_api)", True, "")],
     "headers": [("SITE_URL", "Public address of the site", False, "https://cms.example.bt")],
 }
 
@@ -92,7 +99,8 @@ def fields_for(check):
 def configured(key):
     return {"dependencies": True, "ci": bool(_env("GITLAB_PROJECT") or _env("GITHUB_REPO")), "sonarqube": bool(_env("SONARQUBE_URL") and _env("SONARQUBE_PROJECT")),
             "django": True,
-            "headers": bool(_env("SITE_URL")), "github": bool(_env("GITHUB_REPO") and _env("GITHUB_TOKEN"))}[key]
+            "headers": bool(_env("SITE_URL")), "github": bool(_env("GITHUB_REPO") and _env("GITHUB_TOKEN")),
+            "gitlab": bool(_env("GITLAB_PROJECT") and _env("GITLAB_TOKEN")), "k6": bool(_env("GITLAB_PROJECT") and _env("GITLAB_TOKEN"))}[key]
 
 
 def _json(url, headers=None):
@@ -324,7 +332,116 @@ def _github():
             "summary": text + (f" ({'; '.join(notes)})" if notes else "")}
 
 
-RUN = {"dependencies": _dependencies, "ci": _ci, "sonarqube": _sonarqube, "django": _django, "headers": _headers, "github": _github}
+# ---- GitLab: security alerts and the k6 load test ---------------------------------------------------------------
+
+def _gl_get(path, raw=False):
+    base = (_env("GITLAB_URL") or "https://gitlab.com").rstrip("/")
+    project = urllib.parse.quote(_env("GITLAB_PROJECT").strip("/"), safe="")
+    req = urllib.request.Request(f"{base}/api/v4/projects/{project}{path}", headers={"PRIVATE-TOKEN": _env("GITLAB_TOKEN")})
+    body = urllib.request.urlopen(req, timeout=30).read()
+    return body if raw else json.loads(body)
+
+
+def _gl_project_link():
+    return f"{(_env('GITLAB_URL') or 'https://gitlab.com').rstrip('/')}/{_env('GITLAB_PROJECT').strip('/')}"
+
+
+def _gl_latest_jobs():
+    """The jobs of the newest pipeline on the default branch, as (pipeline, jobs)."""
+    branch = _gl_get("").get("default_branch") or "main"
+    pipes = _gl_get(f"/pipelines?ref={urllib.parse.quote(branch)}&per_page=1&order_by=id&sort=desc")
+    if not pipes:
+        return None, []
+    return pipes[0], _gl_get(f"/pipelines/{pipes[0]['id']}/jobs?per_page=100")
+
+
+# The reports GitLab's security templates (SAST, Secret-Detection, Dependency-Scanning) save in the pipeline.
+GL_REPORTS = {"secrets": "gl-secret-detection-report.json", "dependencies": "gl-dependency-scanning-report.json", "code": "gl-sast-report.json"}
+
+
+def _gitlab():
+    """Open security findings. Uses GitLab's vulnerability list (GitLab Ultimate); on other plans it reads the report files the
+    pipeline's security jobs saved."""
+    counts, items, source = {"secrets": 0, "dependencies": 0, "code": 0}, [], "the GitLab vulnerability list"
+    kind = {"secret_detection": "secrets", "dependency_scanning": "dependencies", "sast": "code"}
+    try:
+        page = 1
+        while page <= 5:
+            rows = _gl_get(f"/vulnerability_findings?state=detected&per_page=100&page={page}")
+            for v in rows:
+                counts[kind.get(v.get("report_type"), "code")] += 1
+                items.append({"verdict": "decide", "how": "Open the finding in GitLab (Secure > Vulnerability report), fix it or dismiss it with a reason.",
+                              "severity": (v.get("severity") or "unknown").upper(), "type": (v.get("report_type") or "").upper(),
+                              "file": (v.get("location") or {}).get("file", v.get("name", "")), "line": (v.get("location") or {}).get("start_line", 0) or 0,
+                              "message": v.get("name") or "Finding", "rule": str(v.get("id", "")), "link": ""})
+            if len(rows) < 100:
+                break
+            page += 1
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            raise
+        # Not on Ultimate (or the feature is off): read the pipeline's own security report files instead.
+        source, found = "the latest pipeline's security reports", False
+        pipe, jobs = _gl_latest_jobs()
+        for label, fname in GL_REPORTS.items():
+            for j in jobs:
+                if not j.get("artifacts_file") and not j.get("artifacts"):
+                    continue
+                try:
+                    data = json.loads(_gl_get(f"/jobs/{j['id']}/artifacts/{fname}", raw=True))
+                except urllib.error.HTTPError:
+                    continue
+                found = True
+                for v in data.get("vulnerabilities", []):
+                    counts[label] += 1
+                    loc = v.get("location", {})
+                    items.append({"verdict": "decide", "how": "Fix it in the code, rotate the secret or upgrade the package, then run the pipeline again.",
+                                  "severity": (v.get("severity") or "unknown").upper(), "type": label.upper(), "file": loc.get("file", ""),
+                                  "line": loc.get("start_line", 0) or 0, "message": v.get("name") or v.get("message") or "Finding",
+                                  "rule": str(v.get("id", ""))[:60], "link": ""})
+        if not found:
+            how = ("GitLab's vulnerability list needs GitLab Ultimate, and the latest pipeline has no security report files either. Add the GitLab security "
+                   "templates (SAST, Secret-Detection, Dependency-Scanning) to .gitlab-ci.yml (done in this project) and run the pipeline on the default branch.")
+            return {"state": "error", "counts": {}, "link": _gl_project_link() + "/-/pipelines", "summary": f"No security results yet (GitLab answered {exc.code}).",
+                    "items": [{"verdict": "decide", "how": how, "severity": "MAJOR", "type": "ACCESS", "file": "GitLab security", "line": 0,
+                               "message": f"GitLab answered {exc.code} and no report files were found.", "rule": f"gitlab-{exc.code}", "link": _gl_project_link() + "/-/pipelines"}]}
+    total = sum(counts.values())
+    text = f"{counts['secrets']} exposed secrets, {counts['dependencies']} dependency alerts, {counts['code']} code findings (from {source})"
+    return {"state": "issues" if total else "ok", "counts": counts, "link": _gl_project_link() + "/-/security/vulnerability_report", "items": items[:200], "summary": text}
+
+
+def _k6():
+    pipe, jobs = _gl_latest_jobs()
+    job = next((j for j in jobs if j.get("name") == "k6"), None)
+    if not job:
+        return {"state": "error", "counts": {}, "link": _gl_project_link() + "/-/pipelines", "items": [],
+                "summary": "No k6 job in the latest pipeline. Add the k6 job from .gitlab-ci.yml and run the pipeline on the default branch."}
+    link = job.get("web_url", "")
+    if job.get("status") in ("created", "pending", "running", "waiting_for_resource", "preparing"):
+        return {"state": "ok", "counts": {}, "link": link, "items": [], "summary": "k6 load test is running"}
+    try:
+        data = json.loads(_gl_get(f"/jobs/{job['id']}/artifacts/reports/k6-summary.json", raw=True))
+    except urllib.error.HTTPError:
+        return {"state": "error", "counts": {}, "link": link, "items": [], "summary": f"The k6 job finished ({job.get('status')}) but saved no result file. Open the job log."}
+    m = {k: (v.get("values", v) if isinstance(v, dict) else {}) for k, v in (data.get("metrics") or {}).items()}
+    p95 = float(m.get("http_req_duration", {}).get("p(95)", 0))
+    avg = float(m.get("http_req_duration", {}).get("avg", 0))
+    fail = float(m.get("http_req_failed", {}).get("value", m.get("http_req_failed", {}).get("rate", 0)))
+    reqs = int(m.get("http_reqs", {}).get("count", 0))
+    rps = float(m.get("http_reqs", {}).get("rate", 0))
+    items = []
+    if fail >= 0.02:
+        items.append({"verdict": "decide", "how": "More than 2% of requests failed under load. Check the backend and ingress logs for errors (5xx, timeouts) during the run time, then run the test again.",
+                      "severity": "MAJOR", "type": "LOAD", "file": "Failed requests", "line": 0, "message": f"{fail * 100:.1f}% of requests failed (limit 2%).", "rule": "k6-failed", "link": link})
+    if p95 >= 1500:
+        items.append({"verdict": "decide", "how": "The slowest 5% of requests took 1.5 s or more. Look for slow queries or too few backend workers/replicas, then run the test again.",
+                      "severity": "MAJOR", "type": "LOAD", "file": "Response time", "line": 0, "message": f"95% of requests finished within {p95:.0f} ms (limit 1500 ms).", "rule": "k6-p95", "link": link})
+    text = f"{reqs} requests ({rps:.1f}/s), average {avg:.0f} ms, p95 {p95:.0f} ms, {fail * 100:.2f}% failed"
+    return {"state": "issues" if items else "ok", "counts": {"failed_percent": round(fail * 100, 2), "p95_ms": round(p95)}, "link": link, "items": items, "summary": text}
+
+
+
+RUN = {"dependencies": _dependencies, "ci": _ci, "sonarqube": _sonarqube, "django": _django, "headers": _headers, "github": _github, "gitlab": _gitlab, "k6": _k6}
 
 
 def last(key):
@@ -406,6 +523,8 @@ TODO = {
     "sonarqube": "Open the project in SonarQube (link below), look at the failed conditions of the quality gate (bugs, vulnerabilities, security hotspots), fix those lines in the code and run the analysis again.",
     "django": "Open the list of server settings (Settings > Security scan) and set each one in the server environment or config/settings.py, then redeploy.",
     "headers": "Add the missing headers in the web server (nginx) or the app settings, redeploy, then run the check again.",
+    "gitlab": "Open the GitLab vulnerability report (link below). Rotate any exposed secret first, then upgrade the vulnerable packages and fix the code findings.",
+    "k6": "Open the k6 job (link below). If requests failed or were slow, check the backend and ingress logs and the pod resources, fix the cause, then run the pipeline again.",
     "github": "Open the GitHub security page (link below). Rotate any exposed secret first, then update the vulnerable packages and fix the code alerts.",
     "dependencies": "Update the packages listed below to the shown version, run the tests, then rebuild and redeploy the images.",
 }

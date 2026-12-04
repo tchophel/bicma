@@ -12,7 +12,7 @@ spec:
       imagePullSecrets: [{ name: harbor-secret }]
       containers:
         - name: web
-          image: hub.neyduetewa.gov.bt/bicma-complaint-system/bicma-complaint-system:v29
+          image: hub.neyduetewa.gov.bt/bicma-complaint-system/bicma-complaint-system:v30
           ports: [{ containerPort: 8080 }]
           resources: { requests: { cpu: 10m, memory: 32Mi, ephemeral-storage: 128Mi }, limits: { memory: 256Mi, ephemeral-storage: 512Mi } }
 ---

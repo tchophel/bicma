@@ -2,7 +2,14 @@
 # quick check on every push and merge request, and it is what Settings > Security scan > "CI pipeline" reads.
 # Runner: a Docker executor. CI/CD variables to set in GitLab (Settings > CI/CD > Variables, masked):
 #   SONAR_HOST_URL, SONAR_TOKEN   (SonarQube jobs are skipped when SONAR_TOKEN is not set)
-stages: [test, scan]
+stages: [test, scan, load]
+
+# GitLab's own security scanners. They save gl-*-report.json files that Settings > Security scan > "GitLab security alerts" reads
+# (on GitLab Ultimate the same findings also appear under Secure > Vulnerability report).
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
+  - template: Security/Dependency-Scanning.gitlab-ci.yml
 
 workflow:
   rules:
@@ -86,4 +93,26 @@ trivy-filesystem:
     entrypoint: [""]
   script:
     - trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+  allow_failure: true
+
+# Read-only load test (k6/load.js): public pages and GET endpoints only. The result file is shown in Settings > Security scan > "k6 load test".
+# Runs on the default branch and on schedules, not on every push. K6_TARGET and K6_VUS can be changed as CI/CD variables.
+k6:
+  stage: load
+  image:
+    name: grafana/k6
+    entrypoint: [""]
+  variables:
+    K6_TARGET: https://bicma-cms.systems.gov.bt
+    K6_VUS: "5"
+  script:
+    - mkdir -p reports
+    - k6 run -e BASE_URL=$K6_TARGET -e VUS=$K6_VUS --summary-export=reports/k6-summary.json k6/load.js
+  artifacts:
+    when: always
+    paths: [reports/k6-summary.json]
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "schedule"
   allow_failure: true

@@ -313,7 +313,7 @@ class SecurityChecksConfigView(APIView):
         if key == "ci" and repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
             return Response({"detail": "Enter the repository as owner/name."}, status=status.HTTP_400_BAD_REQUEST)
         gl = str(values.get("GITLAB_PROJECT", "")).strip()
-        if key == "ci" and gl and not re.fullmatch(r"[\w.-]+(/[\w.-]+)+", gl):
+        if key in ("ci", "gitlab", "k6") and gl and not re.fullmatch(r"[\w.-]+(/[\w.-]+)+", gl):
             return Response({"detail": "Enter the GitLab project as group/subgroup/name."}, status=status.HTTP_400_BAD_REQUEST)
         for name in ("SONARQUBE_URL", "ZAP_URL", "ZAP_TARGET", "GITLAB_URL"):
             v = str(values.get(name, "")).strip()
