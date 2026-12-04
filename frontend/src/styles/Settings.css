@@ -157,3 +157,4 @@
 @keyframes scanEmergency { 0%, 100% { box-shadow: 0 10px 26px rgb(179 18 11 / 35%), 0 0 0 0 rgb(225 29 46 / 55%); } 50% { box-shadow: 0 10px 26px rgb(179 18 11 / 35%), 0 0 0 10px rgb(225 29 46 / 0%); } }
 @keyframes scanSiren { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .scan-emergency, .scan-emergency-icon { animation: none; } }
+.scan-state-running { border-top-color: #d6a044; }

@@ -31,7 +31,7 @@ CHECKS = [
     ("django", "Server settings", "Django's own deployment security check: debug mode, secret key, HTTPS and cookie settings."),
     ("headers", "Website security headers", "Whether the live site sends the headers that protect browsers (HTTPS, HSTS, CSP, frame and sniffing protection)."),
     ("gitlab", "GitLab security alerts", "Exposed secrets, vulnerable dependencies and code (SAST) findings reported by GitLab for the project."),
-    ("k6", "k6 load test", "Result of the latest k6 load test run by the GitLab pipeline: failed requests and response time."),
+    ("k6", "k6 load test", "Load test run from here with k6 (read-only: public pages and GET endpoints). Shows failed requests and response time under load. Press Run load test."),
 ]
 SETUP = {
     "dependencies": "",
@@ -41,7 +41,7 @@ SETUP = {
     "headers": "Enter the public address of the site to turn this check on.",
     "github": "Enter the GitHub repository and an access token (with read access to security alerts) in the CI pipeline settings to turn this check on.",
     "gitlab": "Enter the GitLab address, project path and an access token (read_api) to turn this check on.",
-    "k6": "Enter the GitLab address, project path and an access token (read_api). The pipeline's k6 job writes the result this card shows.",
+    "k6": "Enter the address to test to turn this check on.",
 }
 
 
@@ -58,8 +58,8 @@ FIELDS = {
             ("ZAP_TEST_EMAIL", "Test account email (for signed-in scans)", False, ""), ("ZAP_TEST_PASSWORD", "Test account password", True, "")],
     "gitlab": [("GITLAB_URL", "GitLab address", False, "https://code.neyduetewa.gov.bt"), ("GITLAB_PROJECT", "GitLab project path (group/subgroup/name)", False, "govtech/fy-26-27/bicma-complaint-system/bicma"),
                ("GITLAB_TOKEN", "GitLab access token (read_api)", True, "")],
-    "k6": [("GITLAB_URL", "GitLab address", False, "https://code.neyduetewa.gov.bt"), ("GITLAB_PROJECT", "GitLab project path (group/subgroup/name)", False, "govtech/fy-26-27/bicma-complaint-system/bicma"),
-           ("GITLAB_TOKEN", "GitLab access token (read_api)", True, "")],
+    "k6": [("LOADTEST_TARGET", "Address to test (the site)", False, "https://bicma-cms.systems.gov.bt"), ("LOADTEST_VUS", "Virtual users (1 to 20)", False, "5"),
+           ("LOADTEST_DURATION", "Seconds to hold the load (10 to 300)", False, "60")],
     "headers": [("SITE_URL", "Public address of the site", False, "https://cms.example.bt")],
 }
 
@@ -100,7 +100,7 @@ def configured(key):
     return {"dependencies": True, "ci": bool(_env("GITLAB_PROJECT") or _env("GITHUB_REPO")), "sonarqube": bool(_env("SONARQUBE_URL") and _env("SONARQUBE_PROJECT")),
             "django": True,
             "headers": bool(_env("SITE_URL")), "github": bool(_env("GITHUB_REPO") and _env("GITHUB_TOKEN")),
-            "gitlab": bool(_env("GITLAB_PROJECT") and _env("GITLAB_TOKEN")), "k6": bool(_env("GITLAB_PROJECT") and _env("GITLAB_TOKEN"))}[key]
+            "gitlab": bool(_env("GITLAB_PROJECT") and _env("GITLAB_TOKEN")), "k6": bool(_env("LOADTEST_TARGET") or _env("SITE_URL"))}[key]
 
 
 def _json(url, headers=None):
@@ -410,19 +410,8 @@ def _gitlab():
     return {"state": "issues" if total else "ok", "counts": counts, "link": _gl_project_link() + "/-/security/vulnerability_report", "items": items[:200], "summary": text}
 
 
-def _k6():
-    pipe, jobs = _gl_latest_jobs()
-    job = next((j for j in jobs if j.get("name") == "k6"), None)
-    if not job:
-        return {"state": "error", "counts": {}, "link": _gl_project_link() + "/-/pipelines", "items": [],
-                "summary": "No k6 job in the latest pipeline. Add the k6 job from .gitlab-ci.yml and run the pipeline on the default branch."}
-    link = job.get("web_url", "")
-    if job.get("status") in ("created", "pending", "running", "waiting_for_resource", "preparing"):
-        return {"state": "ok", "counts": {}, "link": link, "items": [], "summary": "k6 load test is running"}
-    try:
-        data = json.loads(_gl_get(f"/jobs/{job['id']}/artifacts/reports/k6-summary.json", raw=True))
-    except urllib.error.HTTPError:
-        return {"state": "error", "counts": {}, "link": link, "items": [], "summary": f"The k6 job finished ({job.get('status')}) but saved no result file. Open the job log."}
+def k6_result(data, link=""):
+    """Turn a k6 --summary-export file into one check result: failed requests under 2% and 95% of requests under 1.5 s."""
     m = {k: (v.get("values", v) if isinstance(v, dict) else {}) for k, v in (data.get("metrics") or {}).items()}
     p95 = float(m.get("http_req_duration", {}).get("p(95)", 0))
     avg = float(m.get("http_req_duration", {}).get("avg", 0))
@@ -431,14 +420,21 @@ def _k6():
     rps = float(m.get("http_reqs", {}).get("rate", 0))
     items = []
     if fail >= 0.02:
-        items.append({"verdict": "decide", "how": "More than 2% of requests failed under load. Check the backend and ingress logs for errors (5xx, timeouts) during the run time, then run the test again.",
+        items.append({"verdict": "decide", "how": "More than 2% of requests failed under load. Check the backend and ingress logs for errors (5xx, timeouts) during the run, then run the test again.",
                       "severity": "MAJOR", "type": "LOAD", "file": "Failed requests", "line": 0, "message": f"{fail * 100:.1f}% of requests failed (limit 2%).", "rule": "k6-failed", "link": link})
     if p95 >= 1500:
-        items.append({"verdict": "decide", "how": "The slowest 5% of requests took 1.5 s or more. Look for slow queries or too few backend workers/replicas, then run the test again.",
+        items.append({"verdict": "decide", "how": "The slowest 5% of requests took 1.5 s or more. Look for slow queries, or too few backend workers or replicas, then run the test again.",
                       "severity": "MAJOR", "type": "LOAD", "file": "Response time", "line": 0, "message": f"95% of requests finished within {p95:.0f} ms (limit 1500 ms).", "rule": "k6-p95", "link": link})
     text = f"{reqs} requests ({rps:.1f}/s), average {avg:.0f} ms, p95 {p95:.0f} ms, {fail * 100:.2f}% failed"
     return {"state": "issues" if items else "ok", "counts": {"failed_percent": round(fail * 100, 2), "p95_ms": round(p95)}, "link": link, "items": items, "summary": text}
 
+
+def _k6():
+    """The load test is started by hand (button on the card, see k6run.py), never by the daily check: this only shows the last result."""
+    cur = last("k6")
+    if cur and cur.get("state") in ("ok", "issues", "error", "running"):
+        return {k: v for k, v in cur.items() if k != "checked_at"}
+    return {"state": "never", "counts": {}, "link": "", "items": [], "summary": "Not run yet. Press Run load test."}
 
 
 RUN = {"dependencies": _dependencies, "ci": _ci, "sonarqube": _sonarqube, "django": _django, "headers": _headers, "github": _github, "gitlab": _gitlab, "k6": _k6}
@@ -466,6 +462,8 @@ def run(key, notify_admins=True):
     """Run one check, store it, and tell the Administrators when it newly finds issues."""
     if not configured(key):
         return {"state": "not_configured", "summary": SETUP[key], "counts": {}, "link": "", "checked_at": None}
+    if key == "k6":  # never re-stamp the last load test with a new time
+        return last("k6") or {**_k6(), "checked_at": None}
     try:
         res = RUN[key]()
     except Exception as exc:
@@ -492,7 +490,7 @@ def overview():
 
 
 def run_all():
-    return {k: run(k) for k, _, _ in CHECKS}
+    return {k: run(k) for k, _, _ in CHECKS if k != "k6"}  # a load test is only ever started by hand
 
 
 def solve(check=None):
@@ -524,7 +522,7 @@ TODO = {
     "django": "Open the list of server settings (Settings > Security scan) and set each one in the server environment or config/settings.py, then redeploy.",
     "headers": "Add the missing headers in the web server (nginx) or the app settings, redeploy, then run the check again.",
     "gitlab": "Open the GitLab vulnerability report (link below). Rotate any exposed secret first, then upgrade the vulnerable packages and fix the code findings.",
-    "k6": "Open the k6 job (link below). If requests failed or were slow, check the backend and ingress logs and the pod resources, fix the cause, then run the pipeline again.",
+    "k6": "Check the backend and ingress logs for errors during the run and the pod CPU and memory, fix the cause, then press Run load test again.",
     "github": "Open the GitHub security page (link below). Rotate any exposed secret first, then update the vulnerable packages and fix the code alerts.",
     "dependencies": "Update the packages listed below to the shown version, run the tests, then rebuild and redeploy the images.",
 }

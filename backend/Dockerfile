@@ -1,3 +1,4 @@
+FROM grafana/k6:2.4.0 AS k6
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
@@ -9,6 +10,8 @@ COPY accounts accounts
 COPY complaints complaints
 COPY config config
 COPY core core
+COPY k6 k6
+COPY --from=k6 /usr/bin/k6 /usr/local/bin/k6
 RUN useradd -r -u 10001 app && mkdir -p /app/media && chown -R app /app/media
 USER 10001
 EXPOSE 8000

@@ -170,13 +170,13 @@ pipeline {
             }
         }
 
-        // Read-only load test (k6/load.js). Fails the build if more than 2% of requests fail or p95 is over 1.5 s.
+        // Read-only load test (backend/k6/load.js). Fails the build if more than 2% of requests fail or p95 is over 1.5 s.
         stage('k6 Load Test') {
             when { expression { params.RUN_K6 } }
             steps {
                 sh """
                     docker run --rm --user 0:0 \
-                        -v \$(pwd)/k6:/k6:ro \
+                        -v \$(pwd)/backend/k6:/k6:ro \
                         -v \$(pwd)/${REPORT_DIR}:/out:rw \
                         grafana/k6 run \
                         -e BASE_URL=${params.TARGET_URL} -e VUS=${params.K6_VUS} \

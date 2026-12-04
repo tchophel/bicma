@@ -293,6 +293,14 @@ class SecurityChecksView(APIView):
         key = request.data.get("check")
         if key and key not in dict((k, 1) for k, _, _ in secscan.CHECKS):
             return Response({"detail": "Unknown check."}, status=status.HTTP_400_BAD_REQUEST)
+        if key == "k6":  # a load test: start it in the background, the card shows "running" until it finishes
+            from . import k6run
+            try:
+                k6run.start()
+            except k6run.K6Refused as exc:
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            audit.log(request, "security.k6_start", entity_type="settings", entity_id="security_checks", detail={"target": k6run.settings()[0]})
+            return Response({"checks": secscan.overview()})
         secscan.run(key) if key else secscan.run_all()
         audit.log(request, "security.check", entity_type="settings", entity_id="security_checks", detail={"check": key or "all"})
         return Response({"checks": secscan.overview()})
@@ -315,7 +323,7 @@ class SecurityChecksConfigView(APIView):
         gl = str(values.get("GITLAB_PROJECT", "")).strip()
         if key in ("ci", "gitlab", "k6") and gl and not re.fullmatch(r"[\w.-]+(/[\w.-]+)+", gl):
             return Response({"detail": "Enter the GitLab project as group/subgroup/name."}, status=status.HTTP_400_BAD_REQUEST)
-        for name in ("SONARQUBE_URL", "ZAP_URL", "ZAP_TARGET", "GITLAB_URL"):
+        for name in ("SONARQUBE_URL", "ZAP_URL", "ZAP_TARGET", "GITLAB_URL", "LOADTEST_TARGET"):
             v = str(values.get(name, "")).strip()
             if v and not re.match(r"https?://", v):
                 return Response({"detail": "Addresses must start with http:// or https://."}, status=status.HTTP_400_BAD_REQUEST)

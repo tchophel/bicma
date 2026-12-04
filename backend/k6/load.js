@@ -1,6 +1,6 @@
 // k6 load test for the BICMA CMS. READ-ONLY: it only loads the public pages and public GET endpoints.
 // It never submits a complaint, logs in, or calls any write endpoint, so it is safe on the live site.
-//   k6 run -e BASE_URL=https://bicma-cms.systems.gov.bt k6/load.js
+//   k6 run -e BASE_URL=https://bicma-cms.systems.gov.bt backend/k6/load.js
 //   (VUS and DURATION can be changed: -e VUS=20 -e DURATION=2m)
 import http from 'k6/http';
 import { check, sleep, group } from 'k6';

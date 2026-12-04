@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
@@ -12,7 +12,7 @@ type Finding = { package: string; ecosystem: string; version: string; id: string
 type Field = { key: string; label: string; secret: boolean; placeholder: string; value: string; set: boolean };
 type Item = { verdict: string; how: string; severity: string; type: string; file: string; line: number; message: string; rule: string; link: string };
 type Check = { items?: Item[]; packages?: { name: string; version: string; ecosystem: string; bad: boolean }[]; fields: Field[]; key: string; label: string; about: string; configured: boolean; setup: string; state: string; summary: string; link: string; checked_at: string | null };
-const STATE: Record<string, [string, string]> = { ok: ["ok", "All clear"], issues: ["bad", "Issues found"], error: ["warn", "Check failed"], never: ["plain", "Not checked yet"], not_configured: ["plain", "Not set up"] };
+const STATE: Record<string, [string, string]> = { ok: ["ok", "All clear"], issues: ["bad", "Issues found"], error: ["warn", "Check failed"], never: ["plain", "Not checked yet"], running: ["warn", "Running…"], not_configured: ["plain", "Not set up"] };
 type Scan = { scanned_at?: string; packages?: number; frontend_included?: boolean; findings?: Finding[]; counts?: Record<string, number> };
 const TONE: Record<string, string> = { CRITICAL: "bad", HIGH: "bad", MEDIUM: "warn", LOW: "plain", UNKNOWN: "plain" };
 
@@ -22,6 +22,13 @@ export function SecurityScan() {
   const { data, reload } = useList<Scan>("/admin/security-scan/");
   const checks = useList<{ checks: Check[] }>("/admin/security-checks/");
   const [running, setRunning] = useState("");
+  // The k6 load test runs in the background: look again every few seconds until it has finished.
+  const k6Running = (checks.data?.checks ?? []).some((c) => c.state === "running");
+  useEffect(() => {
+    if (!k6Running) return;
+    const t = setInterval(() => checks.reload(), 4000);
+    return () => clearInterval(t);
+  }, [k6Running]);  // eslint-disable-line react-hooks/exhaustive-deps
   async function runCheck(key: string) {
     setRunning(key || "all");
     try { await api("/admin/security-checks/", { method: "POST", json: key ? { check: key } : {} }); checks.reload(); reload(); }
@@ -32,7 +39,7 @@ export function SecurityScan() {
   const [all, setAll] = useState<{ step: number; total: number; label: string } | null>(null);
   const [zapTick, setZapTick] = useState(0);
   async function scanEverything() {
-    const list = (checks.data?.checks ?? []).filter((c) => c.configured);
+    const list = (checks.data?.checks ?? []).filter((c) => c.configured && c.key !== "k6");  // a load test is only started by hand
     const total = list.length + 1;
     setErr(""); setSolveLink("");
     try {
@@ -141,7 +148,9 @@ export function SecurityScan() {
                 </form>)}
               <div className="scan-card-actions">
                 {c.state === "issues" && (c.key === "dependencies" || (c.key === "sonarqube" && !!c.items?.some((i) => i.verdict === "auto"))) && <button type="button" className="btn" disabled={!!running} onClick={() => setPendingSolve(c.key)}>{running === `solve-${c.key}` ? "Starting…" : "Solve"}</button>}
-                {c.configured && <button type="button" className="btn secondary" disabled={!!running} onClick={() => runCheck(c.key)}>{running === c.key ? "Checking…" : "Check now"}</button>}
+                {c.configured && c.key === "k6"
+                  ? <button type="button" className="btn secondary" disabled={!!running || c.state === "running"} onClick={() => runCheck(c.key)}>{c.state === "running" ? "Running…" : "Run load test"}</button>
+                  : c.configured && <button type="button" className="btn secondary" disabled={!!running} onClick={() => runCheck(c.key)}>{running === c.key ? "Checking…" : "Check now"}</button>}
                 {c.fields.length > 0 && editing !== c.key && <button type="button" className={c.configured ? "linklike" : "btn"} onClick={() => { setEditing(editing === c.key ? "" : c.key); setVals(Object.fromEntries(c.fields.map((f) => [f.key, f.value]))); }}>{c.configured ? "Edit settings" : "Set up"}</button>}
                 {c.link && <a href={c.link} target="_blank" rel="noreferrer">Open report</a>}
               </div>
