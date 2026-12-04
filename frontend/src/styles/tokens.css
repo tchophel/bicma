@@ -1,3 +1,5 @@
+/* Inter (SIL OFL, see /fonts/inter-LICENSE.txt), served from this site so no third-party stylesheet is needed. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin.woff2") format("woff2"); }
 :root {
   --c-bg: #fcfaf7;
   --c-surface: #ffffff;

@@ -12,12 +12,12 @@
 .ndi-or { display: flex; align-items: center; gap: 12px; width: 100%; color: #A1A0A0; font-size: 14px; }
 .ndi-or::before, .ndi-or::after { content: ""; flex: 1; height: 1px; background: #cfcfcf; }
 .ndi-message { display: grid; gap: 14px; justify-items: center; }
-.ndi-steps { margin: 0; padding: 0 0 0 22px; list-style: decimal; text-align: left; color: #A1A0A0; display: grid; gap: 10px; max-width: 420px; }
+.ndi-steps { margin: 0; padding: 0 0 0 22px; list-style: decimal; text-align: left; color: #A1A0A0; display: grid; gap: 10px; max-width: 420px; font-size: 14px; }
 .ndi-steps img { vertical-align: middle; margin: 0 2px; }
-.ndi-video { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 200px; height: 40px; border: 2px solid #5AC994; border-radius: 20px; color: #5AC994; font-weight: 500; text-decoration: none; transition: background .15s, color .15s; }
+.ndi-video { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 200px; height: 40px; border: 2px solid #5AC994; border-radius: 20px; color: #5AC994; font-size: 16px; font-weight: 500; text-decoration: none; transition: background .15s, color .15s; }
 .ndi-video:hover { background: #5AC994; color: #fff; }
 .ndi-video:hover path { fill: #5AC994; }
-.ndi-download { margin: 0; color: #A1A0A0; }
+.ndi-download { margin: 0; color: #A1A0A0; font-size: 14px; }
 .ndi-download strong { color: #5AC994; font-weight: 700; }
 .ndi-stores { display: flex; gap: clamp(6px, 2vw, 14px); justify-content: center; flex-wrap: nowrap; margin-top: -20px; }
 .ndi-store { display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; min-width: 0; white-space: nowrap; font-size: clamp(12px, 4.2vw, 18px); gap: .45em; height: 2.55em; padding: 0 .78em; border-radius: 8px; background: #000; color: #fff; text-decoration: none; text-align: left; font-weight: 500; line-height: 1.1; }
@@ -33,10 +33,15 @@
 @media (max-width: 480px) {
   .ndi-popup { border-radius: 20px; }
   .ndi-card { gap: 22px; padding: 26px 14px; }
+  /* Title and close button share one row: the title is a single line, left-aligned, as tall as the 40px button (which sits 10px from the card top) and stops short of it. */
+  .ndi-title { align-self: stretch; margin-top: -16px; padding-right: 40px; height: 40px; line-height: 40px; text-align: left; white-space: nowrap; font-size: min(18px, 4.6vw); }
   .ndi-qr-frame { padding: 10px; }
   .ndi-qr-frame img { width: min(190px, 56vw); height: auto; aspect-ratio: 1; }
   .ndi-video { width: min(200px, 100%); }
   .ndi-steps { max-width: 100%; padding-left: 20px; }
   .ndi-support { gap: 12px 18px; }
+  /* One row on a phone: 14px where it fits, a little smaller on narrow screens rather than wrapping. */
+  .ndi-download { white-space: nowrap; font-size: min(14px, 3.5vw); }
+  .ndi-stores { margin-top: -12px; }  /* 22px card gap - 12px = 10px under the download line, as on desktop */
 }
-@media (max-width: 340px) { .ndi-title { font-size: 16px; } .ndi-store { font-size: 11px; } }
+@media (max-width: 340px) { .ndi-store { font-size: 11px; } }

@@ -4,6 +4,12 @@ import "./styles/AuthFeedback.css";
 import { api, ensureCsrf } from "./api";
 import type { User } from "./types";
 import { applyTheme } from "./theme";
+import { showAlert } from "./alert";
+
+/** A signed-in person who has not touched the page for this long is signed out. */
+const IDLE_LIMIT_MS = 60 * 60 * 1000;
+const ACTIVITY_KEY = "bicma-last-activity";  // shared by every open tab, so activity in one tab keeps the others signed in
+const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "scroll", "touchstart"] as const;
 
 interface AuthState {
   user: User | null;
@@ -48,6 +54,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => { applyTheme(user?.theme); }, [user?.theme]);  // each person sees their own dashboard colour; signed out = default
+
+  // Sign out after an hour without use. Only the person's own actions count: the page's background refreshes do not.
+  useEffect(() => {
+    if (!user) return;
+    const read = () => Number(localStorage.getItem(ACTIVITY_KEY)) || 0;
+    // A page reopened after the limit (for example a remembered session) must not start a fresh hour.
+    if (!read() || Date.now() - read() > IDLE_LIMIT_MS) localStorage.setItem(ACTIVITY_KEY, String(Date.now()));
+    let last = 0;
+    const touch = () => {
+      const now = Date.now();
+      if (now - last < 15000) return;  // at most one write every 15 s
+      last = now;
+      localStorage.setItem(ACTIVITY_KEY, String(now));
+    };
+    let ended = false;
+    const check = () => {
+      if (ended || Date.now() - read() < IDLE_LIMIT_MS) return;
+      ended = true;
+      localStorage.removeItem(ACTIVITY_KEY);
+      void api("/auth/logout/", { method: "POST" }).catch(() => { /* the session may already be gone */ }).then(() => ensureCsrf().catch(() => {})).finally(() => {
+        setUser(null);
+        void showAlert("info", "Signed out", "You were signed out because the dashboard was not used for 1 hour. Please sign in again.");
+      });
+    };
+    ACTIVITY_EVENTS.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    const timer = setInterval(check, 30000);
+    const onShow = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", check);
+    check();
+    return () => {
+      ACTIVITY_EVENTS.forEach((e) => window.removeEventListener(e, touch));
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("focus", check);
+    };
+  }, [user]);
 
   useEffect(() => {
     // Never overwrite a user who signed in while this first check was still running.

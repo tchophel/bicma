@@ -97,7 +97,7 @@ export function MapPicker({ lat, lng, gewogName, onPick }: { lat: string; lng: s
       const { name, shape } = chosen.current;
       if (!name) return "Choose the Dzongkhag and Gewog first, then click the place of the issue.";
       if (!shape) return "Loading the Gewog outline. Try again in a moment.";
-      if (!inGewog(shape, la, ln)) return `This place is outside ${name}. Click inside the highlighted Gewog.`;
+      if (!inGewog(shape, la, ln)) return `This place is outside ${name.replace(/[<>&"]/g, "")}. Click inside the highlighted Gewog.`;
       return "";
     };
     m.on("mousemove", (e: LeafletMouseEvent) => m.getContainer().classList.toggle("outside-bhutan", !inBhutan(e.latlng.lat, e.latlng.lng) || !!allowed(e.latlng.lat, e.latlng.lng)));
