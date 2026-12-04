@@ -1,10 +1,10 @@
 # Deploy to namespace bcs
-1. `docker login dev-harbor.systems.gov.bt -u bcs-user` (password from GovTech; never commit it)
+1. `docker login hub.neyduetewa.gov.bt -u <your-harbor-user>` (password from GovTech; never commit it)
 2. Build and push. The production Dockerfiles now pin `linux/amd64`, so a plain `docker build` is right even on Apple Silicon
    (an arm64 image makes the pod crash at once with exit code 255, `exec format error`). Use a new tag each time:
-   `docker build --platform linux/amd64 -f backend/Dockerfile.prod -t dev-harbor.systems.gov.bt/bcs/cms-backend:v1 backend && docker push ...`
-   `docker build --platform linux/amd64 -f frontend/Dockerfile.prod -t dev-harbor.systems.gov.bt/bcs/cms-frontend:v1 frontend && docker push ...`
-3. Create the secrets with `kubectl create secret ... -n bcs`: `harbor-secret` (registry login) and `cms-secrets` with
+   `docker build --platform linux/amd64 -f backend/Dockerfile.prod -t hub.neyduetewa.gov.bt/bicma-backend/bicma:v1 backend && docker push ...`
+   `docker build --platform linux/amd64 -f frontend/Dockerfile.prod -t hub.neyduetewa.gov.bt/bicma-complaint-system/bicma-complaint-system:v1 frontend && docker push ...`
+3. Create the secrets with `kubectl create secret ... -n bcs`: `harbor-secret` (login for hub.neyduetewa.gov.bt: `kubectl create secret docker-registry harbor-secret --docker-server=hub.neyduetewa.gov.bt ... -n bcs`) and `cms-secrets` with
    - always: POSTGRES_PASSWORD, DJANGO_SECRET_KEY, **FIELD_ENCRYPTION_KEY** (see docs/ENCRYPTION.md: back it up, the encrypted data cannot be read without it),
      BICMA_ADMIN_EMAIL, BICMA_ADMIN_PASSWORD, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL
    - OWASP ZAP scans: **ZAP_API_KEY** (a long random value; 70-zap.yaml and the backend both read it)
