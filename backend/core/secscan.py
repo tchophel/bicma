@@ -5,7 +5,8 @@ not_configured. They are re-checked every day by the scheduler, and the Administ
 newly finds issues. Address and credentials are typed into Settings (.env works as a fallback):
 
   Dependencies   built in (OSV, see depscan.py), nothing to set up
-  CI build       GITHUB_REPO=owner/name   [GITHUB_TOKEN for a private repository]
+  CI build       GitLab: GITLAB_URL, GITLAB_PROJECT=group/subgroup/name, GITLAB_TOKEN (read_api)
+                 or GitHub: GITHUB_REPO=owner/name   [GITHUB_TOKEN for a private repository]. GitLab wins when both are set.
   SonarQube      SONARQUBE_URL, SONARQUBE_PROJECT, SONARQUBE_TOKEN
   OWASP ZAP      ZAP_URL, ZAP_TARGET (the address ZAP scanned), ZAP_API_KEY
 """
@@ -25,7 +26,7 @@ log = logging.getLogger(__name__)
 
 CHECKS = [
     ("dependencies", "Dependency vulnerabilities", "Known vulnerabilities in the packages the system is built from (OSV database)."),
-    ("ci", "CI pipeline", "Result of the latest build and test run on GitHub Actions."),
+    ("ci", "CI pipeline", "Result of the latest build and test run (GitLab CI, or GitHub Actions)."),
     ("sonarqube", "SonarQube", "Code quality gate, bugs and security hotspots."),
     ("django", "Server settings", "Django's own deployment security check: debug mode, secret key, HTTPS and cookie settings."),
     ("headers", "Website security headers", "Whether the live site sends the headers that protect browsers (HTTPS, HSTS, CSP, frame and sniffing protection)."),
@@ -33,7 +34,7 @@ CHECKS = [
 ]
 SETUP = {
     "dependencies": "",
-    "ci": "Enter the GitHub repository (and a token if it is private) to turn this check on.",
+    "ci": "Enter the GitLab address, project path and an access token (or a GitHub repository) to turn this check on.",
     "sonarqube": "Enter the SonarQube address, project key and token to turn this check on.",
     "django": "",
     "headers": "Enter the public address of the site to turn this check on.",
@@ -43,7 +44,9 @@ SETUP = {
 
 # What each check needs: (setting name, label, secret?). Typed into Settings; a value in .env is used when none is saved there.
 FIELDS = {
-    "ci": [("GITHUB_REPO", "GitHub repository (owner/name)", False, "tchophel/bicma"), ("GITHUB_TOKEN", "Access token (only for a private repository)", True, "")],
+    "ci": [("GITLAB_URL", "GitLab address", False, "https://code.neyduetewa.gov.bt"), ("GITLAB_PROJECT", "GitLab project path (group/subgroup/name)", False, "govtech/fy-26-27/bicma-complaint-system/bicma"),
+           ("GITLAB_TOKEN", "GitLab access token (read_api)", True, ""),
+           ("GITHUB_REPO", "GitHub repository (owner/name)", False, "tchophel/bicma"), ("GITHUB_TOKEN", "Access token (only for a private repository)", True, "")],
     "sonarqube": [("SONARQUBE_URL", "SonarQube address", False, "https://sonar.example.bt"), ("SONARQUBE_PROJECT", "Project key", False, ""), ("SONARQUBE_TOKEN", "Access token", True, "")],
     "zap": [("ZAP_URL", "ZAP address", False, "http://zap:8080"), ("ZAP_TARGET", "Address ZAP scans (the site)", False, "https://cms.example.bt"), ("ZAP_API_KEY", "ZAP API key", True, ""),
             ("ZAP_ALLOWED_TARGETS", "More approved targets (comma-separated)", False, "https://staging.example.bt"),
@@ -87,7 +90,7 @@ def fields_for(check):
 
 
 def configured(key):
-    return {"dependencies": True, "ci": bool(_env("GITHUB_REPO")), "sonarqube": bool(_env("SONARQUBE_URL") and _env("SONARQUBE_PROJECT")),
+    return {"dependencies": True, "ci": bool(_env("GITLAB_PROJECT") or _env("GITHUB_REPO")), "sonarqube": bool(_env("SONARQUBE_URL") and _env("SONARQUBE_PROJECT")),
             "django": True,
             "headers": bool(_env("SITE_URL")), "github": bool(_env("GITHUB_REPO") and _env("GITHUB_TOKEN"))}[key]
 
@@ -124,7 +127,29 @@ def _dependencies():
             "summary": f"{n} known {'vulnerability' if n == 1 else 'vulnerabilities'} in {r['packages']} packages" if n else f"No known vulnerabilities in {r['packages']} packages"}
 
 
+def _gitlab_ci():
+    base = (_env("GITLAB_URL") or "https://gitlab.com").rstrip("/")
+    project = urllib.parse.quote(_env("GITLAB_PROJECT").strip("/"), safe="")
+    h = {"PRIVATE-TOKEN": _env("GITLAB_TOKEN")} if _env("GITLAB_TOKEN") else {}
+    runs = _json(f"{base}/api/v4/projects/{project}/pipelines?per_page=1&order_by=id&sort=desc", h)
+    if not runs:
+        return {"state": "error", "summary": "No pipeline run found yet", "counts": {}, "link": ""}
+    r = runs[0]
+    name = f"Pipeline #{r.get('iid') or r['id']} on {r.get('ref', '')}"
+    status = r.get("status", "")
+    link = r.get("web_url", "")
+    if status in ("success", "passed"):
+        return {"state": "ok", "summary": f"{name}: success", "counts": {}, "link": link}
+    if status in ("created", "waiting_for_resource", "preparing", "pending", "running", "scheduled"):
+        return {"state": "ok", "summary": f"{name}: {status}", "counts": {}, "link": link}
+    if status in ("canceled", "skipped", "manual"):
+        return {"state": "ok", "summary": f"{name}: {status}", "counts": {}, "link": link}
+    return {"state": "issues", "summary": f"{name}: {status}", "counts": {}, "link": link}
+
+
 def _ci():
+    if _env("GITLAB_PROJECT"):
+        return _gitlab_ci()
     h = {"Accept": "application/vnd.github+json"}
     if _env("GITHUB_TOKEN"):
         h["Authorization"] = f"Bearer {_env('GITHUB_TOKEN')}"
@@ -377,7 +402,7 @@ def solve(check=None):
 
 
 TODO = {
-    "ci": "Open the failing run on GitHub (link below), read the red step, fix the code or the test, and push again. The check turns green when the next run passes.",
+    "ci": "Open the failing pipeline (link below), read the red step, fix the code or the test, and push again. The check turns green when the next run passes.",
     "sonarqube": "Open the project in SonarQube (link below), look at the failed conditions of the quality gate (bugs, vulnerabilities, security hotspots), fix those lines in the code and run the analysis again.",
     "django": "Open the list of server settings (Settings > Security scan) and set each one in the server environment or config/settings.py, then redeploy.",
     "headers": "Add the missing headers in the web server (nginx) or the app settings, redeploy, then run the check again.",

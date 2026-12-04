@@ -1,0 +1,89 @@
+# BICMA CMS on GitLab CI. Jenkins stays the place that builds and pushes the release images; this pipeline is the
+# quick check on every push and merge request, and it is what Settings > Security scan > "CI pipeline" reads.
+# Runner: a Docker executor. CI/CD variables to set in GitLab (Settings > CI/CD > Variables, masked):
+#   SONAR_HOST_URL, SONAR_TOKEN   (SonarQube jobs are skipped when SONAR_TOKEN is not set)
+stages: [test, scan]
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+variables:
+  POSTGRES_DB: cms
+  POSTGRES_USER: cms
+  POSTGRES_PASSWORD: ci-only-password
+  POSTGRES_HOST: postgres
+  DJANGO_SECRET_KEY: ci-only-not-a-secret
+  DJANGO_DEBUG: "0"
+
+backend-tests:
+  stage: test
+  image: python:3.12-slim
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  cache:
+    key: pip
+    paths: [.cache/pip]
+  variables:
+    PIP_CACHE_DIR: $CI_PROJECT_DIR/.cache/pip
+  script:
+    - cd backend
+    - pip install -q -r requirements.txt
+    - python manage.py test --noinput
+
+frontend-build:
+  stage: test
+  image: node:22-alpine
+  cache:
+    key: npm
+    paths: [frontend/node_modules/]
+  script:
+    - cd frontend
+    - npm ci --ignore-scripts
+    - npx tsc --noEmit
+    - npm run build
+  artifacts:
+    paths: [frontend/dist]
+    expire_in: 1 day
+
+npm-audit:
+  stage: scan
+  image: node:22-alpine
+  script:
+    - cd frontend
+    - npm audit --omit=dev --audit-level=high
+  allow_failure: true
+
+dependency-scan:
+  stage: scan
+  image:
+    name: ghcr.io/google/osv-scanner
+    entrypoint: [""]
+  script:
+    - /osv-scanner --lockfile=backend/requirements.txt --lockfile=frontend/package-lock.json
+  allow_failure: true
+
+sonarqube:
+  stage: scan
+  image:
+    name: sonarsource/sonar-scanner-cli
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - sonar-scanner -Dsonar.projectKey=bicma-complaint-system -Dsonar.sources=backend,frontend/src
+      -Dsonar.exclusions=**/migrations/**,**/node_modules/**,**/__pycache__/**,frontend/dist/** -Dsonar.qualitygate.wait=true
+  rules:
+    - if: $SONAR_TOKEN
+  allow_failure: true
+
+trivy-filesystem:
+  stage: scan
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  script:
+    - trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+  allow_failure: true

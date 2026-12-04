@@ -312,7 +312,10 @@ class SecurityChecksConfigView(APIView):
         repo = str(values.get("GITHUB_REPO", "")).strip()
         if key == "ci" and repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
             return Response({"detail": "Enter the repository as owner/name."}, status=status.HTTP_400_BAD_REQUEST)
-        for name in ("SONARQUBE_URL", "ZAP_URL", "ZAP_TARGET"):
+        gl = str(values.get("GITLAB_PROJECT", "")).strip()
+        if key == "ci" and gl and not re.fullmatch(r"[\w.-]+(/[\w.-]+)+", gl):
+            return Response({"detail": "Enter the GitLab project as group/subgroup/name."}, status=status.HTTP_400_BAD_REQUEST)
+        for name in ("SONARQUBE_URL", "ZAP_URL", "ZAP_TARGET", "GITLAB_URL"):
             v = str(values.get(name, "")).strip()
             if v and not re.match(r"https?://", v):
                 return Response({"detail": "Addresses must start with http:// or https://."}, status=status.HTTP_400_BAD_REQUEST)

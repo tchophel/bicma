@@ -8,6 +8,8 @@ pipeline {
         string(name: 'BRANCH', defaultValue: 'main', description: 'Branch to build')
         choice(name: 'ZAP_MODE', choices: ['baseline', 'full'], description: 'baseline = passive, safe on the live site. full = ACTIVE attack scan: use it only on staging.')
         string(name: 'TARGET_URL', defaultValue: 'https://bicma-cms.systems.gov.bt', description: 'Site that ZAP scans')
+        booleanParam(name: 'RUN_K6', defaultValue: true, description: 'Run the k6 load test (read-only: public pages and GET endpoints only)')
+        string(name: 'K6_VUS', defaultValue: '5', description: 'k6 virtual users (keep small on the live site)')
         booleanParam(name: 'PUSH_IMAGES', defaultValue: true, description: 'Push the images to Harbor')
     }
 
@@ -165,6 +167,22 @@ pipeline {
                         """
                     }
                 }
+            }
+        }
+
+        // Read-only load test (k6/load.js). Fails the build if more than 2% of requests fail or p95 is over 1.5 s.
+        stage('k6 Load Test') {
+            when { expression { params.RUN_K6 } }
+            steps {
+                sh """
+                    docker run --rm --user 0:0 \
+                        -v \$(pwd)/k6:/k6:ro \
+                        -v \$(pwd)/${REPORT_DIR}:/out:rw \
+                        grafana/k6 run \
+                        -e BASE_URL=${params.TARGET_URL} -e VUS=${params.K6_VUS} \
+                        --summary-export=/out/${PROJECT_NAME}-k6-summary.json \
+                        /k6/load.js
+                """
             }
         }
 
