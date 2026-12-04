@@ -1,12 +1,27 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ComplaintForm, type FormResult } from "../../components/ComplaintForm";
 import { Icon } from "../../components/Icon";
 import { SimilarNotice } from "../../components/SimilarNotice";
 import "../../styles/Submit.css";
 
+/** Adds `seen` to a section once it first scrolls into view, so its steps can animate in. */
+function useRevealOnScroll<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    const io = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: .2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  return { ref, seen };
+}
+
 export function Submit() {
   const nav = useNavigate();
+  const steps = useRevealOnScroll<HTMLElement>();
   return (
     <div className="container submit-page">
       <header className="submit-hero">
@@ -31,7 +46,7 @@ export function Submit() {
           </section>
         } onDone={(r) => nav("/submitted", { state: r, replace: true })} />
       </div>
-      <section className="submit-next" aria-label="After you submit"><div className="submit-next-heading"><span className="submit-small-label">A SIMPLE PROCESS</span><h2>What happens next?</h2></div><ol><li><span><Icon name="check" size={19} /></span><div><small>STEP 01</small><strong>Verify and submit</strong><p>Complete a short security check to send your complaint.</p></div></li><li><span><Icon name="mail" size={19} /></span><div><small>STEP 02</small><strong>Save your reference</strong><p>Your reference appears on screen and is sent to the email you provide.</p></div></li><li><span><Icon name="search" size={19} /></span><div><small>STEP 03</small><strong>Follow its progress</strong><p>Use your reference on the <Link to="/track">tracking page</Link> to check for updates.</p></div></li></ol></section>
+      <section ref={steps.ref} className={`submit-next${steps.seen ? " submit-next-seen" : ""}`} aria-label="After you submit"><div className="submit-next-heading"><span className="submit-small-label">A SIMPLE PROCESS</span><h2>What happens next?</h2></div><ol><li><span><Icon name="check" size={19} /></span><div><small>STEP 01</small><strong>Verify and submit</strong><p>Complete a short security check to send your complaint.</p></div></li><li><span><Icon name="mail" size={19} /></span><div><small>STEP 02</small><strong>Save your reference</strong><p>Your reference appears on screen and is sent to the email you provide.</p></div></li><li><span><Icon name="search" size={19} /></span><div><small>STEP 03</small><strong>Follow its progress</strong><p>Use your reference on the <Link to="/track">tracking page</Link> to check for updates.</p></div></li></ol></section>
     </div>
   );
 }
