@@ -15,7 +15,7 @@ spec:
       securityContext: { fsGroup: 10001 }
       containers:
         - name: scheduler
-          image: hub.neyduetewa.gov.bt/bicma-backend/bicma:v27
+          image: dev-harbor.systems.gov.bt/bcs/cms-backend:v26
           command: [python, manage.py, run_scheduler]
           envFrom: [{ configMapRef: { name: cms-config } }, { secretRef: { name: cms-secrets } }]
           env: [{ name: HOME, value: /tmp }]
