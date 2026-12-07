@@ -36,7 +36,7 @@ data:
   NDI_NATS_HOST: "https://natsdemoclient.bhutanndi.com"
   NDI_NATS_PORT: "4222"
   NDI_WEBHOOK_ID: "bicma-cms"
-  NDI_WEBHOOK_URL: "https://bicma-cms.systems.gov.bt/api/auth/ndi/webhook/"   # public address NDI posts results to; NDI_WEBHOOK_TOKEN is in cms-secrets
+  NDI_WEBHOOK_URL: ""   # empty = results come over NATS (like local). Set the public webhook address here and re-register to use the webhook instead.
   NDI_REDIRECT_URI: "https://bicma-cms.systems.gov.bt/staff/dashboard"   # the wallet reopens this page after the user shares; NDI must allow it
   ZAP_URL: "http://cms-zap:8080"   # OWASP ZAP scanner (70-zap.yaml); ZAP_API_KEY is in cms-secrets
   # Settings > Storage measures the database and documents volumes against these sizes (GB). Keep them equal to the volume claims (10-database.yaml 5Gi, 20-backend.yaml cms-media 10Gi).
