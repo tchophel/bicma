@@ -3,7 +3,8 @@
 .ndi-popup::backdrop { background: rgb(30 24 18 / 55%); }
 .ndi-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 30px; padding: 30px 24px; text-align: center; }
 .ndi-close { position: absolute; top: 10px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: transparent; -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; font: 300 30px/1 "Inter", system-ui, sans-serif; color: #A1A0A0; cursor: pointer; transition: background .15s, color .15s; }
-.ndi-close:hover, .ndi-close:active { background: #ececec; color: #000; }
+.ndi-close:focus, .ndi-close:focus-visible { outline: none; }
+@media (hover: hover) and (pointer: fine) { .ndi-close:hover { background: #ececec; color: #000; } }  /* no grey circle left behind after a tap on a phone */
 .ndi-title { margin: 0; font-size: 18px; font-weight: 600; color: #000; }
 .ndi-title span { color: #5AC994; }
 .ndi-qr-frame { border: 3px solid #5AC994; border-radius: 20px; padding: 14px; background: #fff; line-height: 0; }
