@@ -212,7 +212,12 @@ def _pdf(title, cols, rows, subtitle="", filename="report.pdf", by=""):
     data = [[Paragraph(str(c), cell) for c in cols]] + [[Paragraph(str(v)[:300].replace("<", "&lt;"), cell) for v in r] for r in rows]
     t = Table(data, repeatRows=1)
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey), ("GRID", (0, 0), (-1, -1), 0.25, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    doc.build([Paragraph(title.replace("_", " "), st["Title"]), Paragraph((subtitle + " · " if subtitle else "") + f"Downloaded by {html.escape(by)} on {timezone.localtime():%Y-%m-%d %H:%M}", st["Normal"]), t])
+    from core.secscan import letterhead, report_title
+    from reportlab.platypus import Spacer
+    head = report_title(title.replace("_", " "), timezone.localtime(), by)
+    if subtitle:
+        head.append(Paragraph(html.escape(subtitle), st["Normal"]))
+    doc.build([letterhead(), Spacer(1, 12), *head, Spacer(1, 6), t])
     resp = HttpResponse(buf.getvalue(), content_type="application/pdf")
     resp["Content-Disposition"] = f'attachment; filename="{filename}"'
     return resp

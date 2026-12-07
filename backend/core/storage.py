@@ -118,8 +118,8 @@ def report_pdf(by=""):
         t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey), ("GRID", (0, 0), (-1, -1), 0.25, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
         return t
     d = o["disk"]
-    flow = [Paragraph("BICMA CMS: storage report", st["Title"]),
-            Paragraph(f"Made {timezone.localtime():%Y-%m-%d %H:%M}" + (f" for {e(by)}" if by else ""), st["Normal"]), Spacer(1, 10),
+    from .secscan import letterhead, report_title
+    flow = [letterhead(), Spacer(1, 12), *report_title("Storage report", timezone.localtime(), by),
             Paragraph("Summary", st["Heading2"]),
             table(["Item", "Size"], [["Database volume", human(d["total"])], ["Database used", f"{human(d['used'])} ({d['used_pct']}%)"], ["Database free", human(d["free"])],
                                      ["Documents volume", human(o["docs_volume"]["total"])], ["Documents used", f"{human(o['files']['bytes'])} ({o['docs_volume']['used_pct']}%) in {o['files']['count']} files"]], [200, 340]),
