@@ -163,13 +163,10 @@ EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "BICMA <noreply@example.org>")
 
 
-# Bhutan NDI (National Digital Identity) staff sign-in: proof request + QR, result delivered over NATS. See core/ndi.py.
-# The client id / secret and the NATS seed key are secrets: set them in .env, never in the code.
+# Bhutan NDI (National Digital Identity) staff sign-in: proof request + QR, result delivered to our webhook. See core/ndi.py.
+# The client id / secret and the webhook token are secrets: set them in .env, never in the code.
 NDI = {
-    "NATS_HOST": (os.environ.get("NDI_NATS_HOST") or "https://natsdemoclient.bhutanndi.com"),
-    "NATS_PORT": int(os.environ.get("NDI_NATS_PORT") or "4222"),
-    "NATS_SEED": (os.environ.get("NDI_NATS_SEED_KEY") or ""),
-    # Webhook delivery (replaces NATS when both are set): NDI POSTs results to WEBHOOK_URL with "Authorization: <WEBHOOK_TOKEN>"
+    # Webhook delivery: NDI POSTs results to WEBHOOK_URL with "Authorization: <WEBHOOK_TOKEN>"
     "WEBHOOK_ID": (os.environ.get("NDI_WEBHOOK_ID") or "bicma-cms"),
     "WEBHOOK_URL": (os.environ.get("NDI_WEBHOOK_URL") or ""),
     "WEBHOOK_TOKEN": (os.environ.get("NDI_WEBHOOK_TOKEN") or ""),

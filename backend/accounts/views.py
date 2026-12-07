@@ -490,7 +490,7 @@ class NdiStartView(APIView):
     throttle_scope = "login"
 
     def _start(self, request):
-        from core import ndi, ndi_nats
+        from core import ndi
         from core.models import NdiVerification
         try:
             pr = ndi.create_proof_request()
@@ -501,10 +501,7 @@ class NdiStartView(APIView):
         except ndi.NDIError:
             return Response({"detail": "Bhutan NDI is temporarily unavailable. Sign in with your email and password."}, status=status.HTTP_502_BAD_GATEWAY)
         rec = NdiVerification.objects.create(thread_id=pr["thread_id"], deep_link_url=pr["deep_link_url"], proof_url=pr["proof_url"])
-        if ndi.webhook_enabled():
-            ndi.subscribe_webhook(rec.thread_id)
-        else:
-            ndi_nats.watch(rec.thread_id)
+        ndi.subscribe_webhook(rec.thread_id)
         request.session["ndi_thread"] = rec.thread_id
         request.session["ndi_remember_me"] = request.data.get("remember_me") is True
         qr = ""
@@ -533,7 +530,7 @@ class NdiWebhookView(APIView):
 
     def post(self, request):
         import hmac
-        from core import ndi, ndi_nats
+        from core import ndi, ndi_result
         expected = settings.NDI.get("WEBHOOK_TOKEN") or ""
         given = request.headers.get("Authorization", "").strip()
         if given.lower().startswith("bearer "):
@@ -543,7 +540,7 @@ class NdiWebhookView(APIView):
         payload = request.data if isinstance(request.data, dict) else {}
         thread_id = str(payload.get("thid") or payload.get("threadId") or "")[:64]
         if thread_id:
-            ndi_nats.persist(thread_id, payload)
+            ndi_result.persist(thread_id, payload)
             if payload.get("type", "").startswith("present-proof/"):
                 ndi.unsubscribe_webhook(thread_id)
         return Response(status=status.HTTP_202_ACCEPTED)

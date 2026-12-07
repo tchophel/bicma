@@ -3,7 +3,7 @@
     1. authenticate()         -> short-lived bearer token (cached)
     2. create_proof_request() -> {thread_id, deep_link_url, proof_url}
     3. the staff member scans the QR (or opens the deep link) in the NDI wallet and shares their Foundational ID
-    4. the result arrives over NATS (core/ndi_nats.py) and is written to NdiVerification
+    4. the result is POSTed to our webhook (accounts.views.NdiWebhookView) and written to NdiVerification (core/ndi_result.py)
     5. the sign-in view matches the disclosed CID to an active user
 
 Endpoints and credentials come from settings.NDI (environment variables).
@@ -39,11 +39,11 @@ class NotConfigured(NDIError):
 
 def configured():
     n = settings.NDI
-    return bool(n["CLIENT_ID"] and n["CLIENT_SECRET"] and (webhook_enabled() or n["NATS_SEED"]))
+    return bool(n["CLIENT_ID"] and n["CLIENT_SECRET"] and webhook_enabled())
 
 
 def webhook_enabled():
-    """Results come to our own webhook (NDI_WEBHOOK_TOKEN + NDI_WEBHOOK_URL set) instead of the NATS connection."""
+    """Results come to our own webhook (NDI_WEBHOOK_TOKEN + NDI_WEBHOOK_URL set) (the only way results arrive)."""
     n = settings.NDI
     return bool(n.get("WEBHOOK_TOKEN") and n.get("WEBHOOK_URL"))
 
@@ -156,7 +156,7 @@ def create_proof_request(proof_name="Sign in to BICMA CMS"):
     if resp.status_code in (401, 403):  # token went stale: refresh once
         resp = post(authenticate(force=True))
     if resp.status_code == 400 and "redirectUri" in payload:
-        # NDI has not registered this return address for the organisation (yet): sign in with the QR code / NATS result instead
+        # NDI has not registered this return address for the organisation (yet): sign in with the QR code instead
         log.warning("NDI refused redirectUri %s (%s); retrying without it", payload["redirectUri"], resp.text[:200])
         payload.pop("redirectUri")
         resp = post(authenticate())

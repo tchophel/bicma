@@ -353,7 +353,7 @@ class ApiHealthCheck(UUIDModel):
 
 
 class NdiVerification(models.Model):
-    """One Bhutan NDI proof request used for staff sign-in. The NATS listener (or the webhook) fills in the
+    """One Bhutan NDI proof request used for staff sign-in. The NDI webhook fills in the
     disclosed attributes; a row signs a user in at most once."""
 
     thread_id = models.CharField(primary_key=True, max_length=64)  # proofRequestThreadId

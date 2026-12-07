@@ -29,14 +29,12 @@ data:
   ZEST_FIELD_MAP: ""   # e.g. '{"first_name":"data.firstName","last_name":"data.lastName","designation":"data.position","phone":"data.mobile","email":"data.email","division":"data.division.name"}'
 
   # Bhutan NDI staff sign-in (QR code + wallet). These are the STAGING addresses from .env.example: change them to the production
-  # NDI addresses for go-live. NDI_API_CLIENT_ID, NDI_API_CLIENT_SECRET and NDI_NATS_SEED_KEY are in the cms-secrets secret.
-  # The backend keeps one NATS connection to NDI open, so keep cms-backend at replicas: 1.
+  # NDI addresses for go-live. NDI_API_CLIENT_ID, NDI_API_CLIENT_SECRET and NDI_WEBHOOK_TOKEN are in the cms-secrets secret.
+  # NDI posts sign-in results to NDI_WEBHOOK_URL, which must be reachable from the internet (public DNS + TLS). Register it with: python manage.py ndi_register_webhook
   NDI_API_HOST: "https://demo-client.bhutanndi.com"
   NDI_API_AUTH_ENDPOINT: "https://staging.bhutanndi.com/authentication/v1/authenticate"
-  NDI_NATS_HOST: "https://natsdemoclient.bhutanndi.com"
-  NDI_NATS_PORT: "4222"
   NDI_WEBHOOK_ID: "bicma-cms"
-  NDI_WEBHOOK_URL: ""   # empty = results come over NATS (like local). Set the public webhook address here and re-register to use the webhook instead.
+  NDI_WEBHOOK_URL: "https://bicma-cms.systems.gov.bt/api/auth/ndi/webhook/"
   NDI_REDIRECT_URI: "https://bicma-cms.systems.gov.bt/staff/dashboard"   # the wallet reopens this page after the user shares; NDI must allow it
   ZAP_URL: "http://cms-zap:8080"   # OWASP ZAP scanner (70-zap.yaml); ZAP_API_KEY is in cms-secrets
   # Settings > Storage measures the database and documents volumes against these sizes (GB). Keep them equal to the volume claims (10-database.yaml 5Gi, 20-backend.yaml cms-media 10Gi).
