@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt requirements.lock ./
 # Everything is installed from ready-made wheels, except nkeys: it is pure Python and only published as source (hash-checked here too)
-RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir --only-binary :all: --no-binary nkeys --require-hashes -r requirements.lock
+RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements.lock
 COPY manage.py ./
 COPY accounts accounts
 COPY complaints complaints
