@@ -39,7 +39,56 @@ class NotConfigured(NDIError):
 
 def configured():
     n = settings.NDI
-    return bool(n["CLIENT_ID"] and n["CLIENT_SECRET"] and n["NATS_SEED"])
+    return bool(n["CLIENT_ID"] and n["CLIENT_SECRET"] and (webhook_enabled() or n["NATS_SEED"]))
+
+
+def webhook_enabled():
+    """Results come to our own webhook (NDI_WEBHOOK_TOKEN + NDI_WEBHOOK_URL set) instead of the NATS connection."""
+    n = settings.NDI
+    return bool(n.get("WEBHOOK_TOKEN") and n.get("WEBHOOK_URL"))
+
+
+def _authed_post(path, body):
+    url = f"{settings.NDI['API_HOST']}{path}"
+
+    def post(tok):
+        return _call("POST", url, json=body, headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
+
+    resp = post(authenticate())
+    if resp.status_code in (401, 403):
+        resp = post(authenticate(force=True))
+    return resp
+
+
+def register_webhook():
+    """One-off (run at deploy): tell NDI where to send results and which fixed token to put in the Authorization header."""
+    n = settings.NDI
+    body = {"webhookId": n["WEBHOOK_ID"], "webhookURL": n["WEBHOOK_URL"],
+            "authentication": {"type": "OAuth2", "version": "v2", "data": {"token": n["WEBHOOK_TOKEN"]}}}
+    resp = _authed_post("/webhook/v1/register", body)
+    if resp.status_code not in (200, 201):
+        raise NDIError(f"NDI webhook registration failed ({resp.status_code}): {resp.text[:200]}")
+    return resp.json()
+
+
+def subscribe_webhook(thread_id):
+    """Ask NDI to POST the result for this proof request thread to our webhook. True when accepted."""
+    try:
+        resp = _authed_post("/webhook/v1/subscribe", {"webhookId": settings.NDI["WEBHOOK_ID"], "threadId": thread_id})
+    except NDIError as exc:
+        log.warning("NDI webhook subscribe failed: %s", exc)
+        return False
+    if resp.status_code not in (200, 201, 202):
+        log.warning("NDI webhook subscribe refused (%s): %s", resp.status_code, resp.text[:200])
+        return False
+    return True
+
+
+def unsubscribe_webhook(thread_id):
+    try:
+        _authed_post("/webhook/v1/unsubscribe", {"threadId": thread_id})
+    except NDIError:
+        pass
 
 
 def _call(method, url, **kw):

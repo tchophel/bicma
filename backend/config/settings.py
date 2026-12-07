@@ -169,6 +169,10 @@ NDI = {
     "NATS_HOST": (os.environ.get("NDI_NATS_HOST") or "https://natsdemoclient.bhutanndi.com"),
     "NATS_PORT": int(os.environ.get("NDI_NATS_PORT") or "4222"),
     "NATS_SEED": (os.environ.get("NDI_NATS_SEED_KEY") or ""),
+    # Webhook delivery (replaces NATS when both are set): NDI POSTs results to WEBHOOK_URL with "Authorization: <WEBHOOK_TOKEN>"
+    "WEBHOOK_ID": (os.environ.get("NDI_WEBHOOK_ID") or "bicma-cms"),
+    "WEBHOOK_URL": (os.environ.get("NDI_WEBHOOK_URL") or ""),
+    "WEBHOOK_TOKEN": (os.environ.get("NDI_WEBHOOK_TOKEN") or ""),
     "AUTH_ENDPOINT": (os.environ.get("NDI_API_AUTH_ENDPOINT") or "https://staging.bhutanndi.com/authentication/v1/authenticate"),
     "API_HOST": (os.environ.get("NDI_API_HOST") or "https://demo-client.bhutanndi.com"),
     "CLIENT_ID": (os.environ.get("NDI_API_CLIENT_ID") or ""),

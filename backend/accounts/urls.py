@@ -14,6 +14,7 @@ urlpatterns = [
     path("auth/password-reset/confirm/", views.PasswordResetConfirmView.as_view()),
     path("auth/password-reset/verify/", views.PasswordResetOtpConfirmView.as_view()),
     path("auth/ndi/start/", views.NdiStartView.as_view()),
+    path("auth/ndi/webhook/", views.NdiWebhookView.as_view()),
     path("auth/ndi/status/", views.NdiStatusView.as_view()),
     path("auth/google/", views.GoogleConfigView.as_view()),
     path("auth/google/start/", views.GoogleStartView.as_view()),
