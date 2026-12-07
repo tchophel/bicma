@@ -1,0 +1,45 @@
+# Public door for the Bhutan NDI webhook. NDI's servers are on the internet and cannot reach bicma-cms.systems.gov.bt
+# (private address), so this pod opens an outbound ngrok tunnel and forwards ONLY `POST /api/auth/ndi/webhook/` to cms-backend
+# (the backend still checks the NDI_WEBHOOK_TOKEN). Everything else answers 404.
+# Needs the secret:  kubectl create secret generic ngrok-auth -n bcs --from-literal=NGROK_AUTHTOKEN=<token>
+# Remove this file once GovTech publishes the webhook address on the internet.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: ndi-webhook-proxy, namespace: bcs }
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      location = /api/auth/ndi/webhook/ {
+        limit_except POST { deny all; }
+        client_max_body_size 1m;
+        proxy_pass http://cms-backend:8000;
+        proxy_set_header Host bicma-cms.systems.gov.bt;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 30s;
+      }
+      location / { return 404; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cms-ndi-webhook, namespace: bcs }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: cms-ndi-webhook } }
+  template:
+    metadata: { labels: { app: cms-ndi-webhook } }
+    spec:
+      containers:
+        - name: proxy
+          image: nginx:1.27-alpine
+          ports: [{ containerPort: 8080 }]
+          volumeMounts: [{ name: conf, mountPath: /etc/nginx/conf.d }]
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+        - name: tunnel
+          image: ngrok/ngrok:3
+          args: ["http", "8080", "--url=crevice-spotty-outflank.ngrok-free.dev"]
+          env: [{ name: NGROK_AUTHTOKEN, valueFrom: { secretKeyRef: { name: ngrok-auth, key: NGROK_AUTHTOKEN } } }]
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      volumes: [{ name: conf, configMap: { name: ndi-webhook-proxy } }]

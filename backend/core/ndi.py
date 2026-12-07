@@ -66,6 +66,10 @@ def register_webhook():
     body = {"webhookId": n["WEBHOOK_ID"], "webhookURL": n["WEBHOOK_URL"],
             "authentication": {"type": "OAuth2", "version": "v2", "data": {"token": n["WEBHOOK_TOKEN"]}}}
     resp = _authed_post("/webhook/v1/register", body)
+    if resp.status_code == 409:  # already registered (same id or address): update that registration instead
+        tok = authenticate()
+        resp = _call("PUT", f"{n['API_HOST']}/webhook/v1/{n['WEBHOOK_ID']}", json={"webhookURL": n["WEBHOOK_URL"], "authentication": body["authentication"]},
+                     headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
     if resp.status_code not in (200, 201):
         raise NDIError(f"NDI webhook registration failed ({resp.status_code}): {resp.text[:200]}")
     return resp.json()
