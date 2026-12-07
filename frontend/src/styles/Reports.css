@@ -54,7 +54,7 @@
 .report-long-text[open] summary { font-size: 0; }
 .report-long-text[open] summary > span { font-size: .75rem; margin: 0 0 8px; }
 .report-long-text[open] summary > span::after { content: " · Click to collapse"; }
-@media print { .report-monthly-table { min-width: 0; width: 100%; } .report-result .report-table-wrap { overflow: visible; } .report-result .report-table-wrap th, .report-result .report-table-wrap td { padding: 6px; font-size: 8pt; } .report-long-text > summary { display: none; } .report-long-text > p { display: block !important; content-visibility: visible; } .report-long-text::details-content { content-visibility: visible; display: block; } }
+@media print { .report-monthly-table { min-width: 0; width: 100%; } .report-result .report-table-wrap { overflow: visible; } .report-result .report-table-wrap th, .report-result .report-table-wrap td { padding: 6px; font-size: 8pt; } .report-long-text > summary { display: none; } .report-long-text > p { display: block !important; content-visibility: visible; } }
 
 .report-print-text { display: none; }
 @media print { .report-long-text { display: none; } .report-print-text { display: inline; white-space: pre-wrap; } }

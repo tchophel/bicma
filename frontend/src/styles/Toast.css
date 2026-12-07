@@ -1,6 +1,5 @@
 /* Toast notifications: top-right on desktop, full width at the top on phones. */
 .toast-region { position: fixed; inset: 20px 20px auto auto; z-index: 10000; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; color: inherit; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
-.toast-region:not(:popover-open):not([popover]) { display: flex; }
 .toast-region:empty { display: none; }
 .toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 12px 14px; border-radius: 12px; background: #fff; color: var(--c-text); border: 1px solid var(--c-border); border-left-width: 5px; box-shadow: 0 10px 30px rgb(0 0 0 / 18%); animation: toast-in .2s ease-out; }
 .toast .icon { flex-shrink: 0; margin-top: 1px; }

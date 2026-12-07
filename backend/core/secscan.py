@@ -25,11 +25,9 @@ log = logging.getLogger(__name__)
 
 CHECKS = [
     ("dependencies", "Dependency vulnerabilities", "Known vulnerabilities in the packages the system is built from (OSV database)."),
-    ("ci", "CI pipeline", "Result of the latest build and test run on GitLab CI."),
     ("sonarqube", "SonarQube", "Code quality gate, bugs and security hotspots."),
     ("django", "Server settings", "Django's own deployment security check: debug mode, secret key, HTTPS and cookie settings."),
     ("headers", "Website security headers", "Whether the live site sends the headers that protect browsers (HTTPS, HSTS, CSP, frame and sniffing protection)."),
-    ("gitlab", "GitLab security alerts", "Exposed secrets, vulnerable dependencies and code (SAST) findings reported by GitLab for the project."),
     ("k6", "k6 load test", "Load test run from here with k6 (read-only: public pages and GET endpoints). Shows failed requests and response time under load. Press Run load test."),
 ]
 SETUP = {
@@ -523,7 +521,7 @@ def report_pdf(by=""):
         titles = {"decide": "Needs your decision", "safe": "Not a real problem: mark as Safe in SonarQube"}
         flow += [Spacer(1, 12), Paragraph("Code issues (SonarQube)", st["Heading2"]),
                  Paragraph(f"{len(sonar)} issues. Grouped by what to do about them.", small)]
-        for verdict in ("decide", "decide", "safe"):
+        for verdict in ("decide", "safe"):
             groups = {}
             for it in sonar:
                 if it["verdict"] == verdict:
