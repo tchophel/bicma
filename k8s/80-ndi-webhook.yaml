@@ -31,6 +31,7 @@ spec:
   template:
     metadata: { labels: { app: cms-ndi-webhook } }
     spec:
+      imagePullSecrets: [{ name: harbor-secret }]
       containers:
         - name: proxy
           image: nginx:1.27-alpine
@@ -38,7 +39,7 @@ spec:
           volumeMounts: [{ name: conf, mountPath: /etc/nginx/conf.d }]
           resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
         - name: tunnel
-          image: ngrok/ngrok:3
+          image: dev-harbor.systems.gov.bt/bcs/ngrok:3-alpine
           args: ["http", "8080", "--url=crevice-spotty-outflank.ngrok-free.dev"]
           env: [{ name: NGROK_AUTHTOKEN, valueFrom: { secretKeyRef: { name: ngrok-auth, key: NGROK_AUTHTOKEN } } }]
           resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
