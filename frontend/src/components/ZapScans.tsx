@@ -5,6 +5,9 @@ import { useToast } from "./Toast";
 import { fmt } from "./ui";
 import "../styles/ZapScans.css";
 
+// ZAP sends HTML text. Reading it as a document and taking its text is linear-time and never runs scripts (a tag-stripping regex can backtrack badly).
+const plainText = (html: string) => new DOMParser().parseFromString(html ?? "", "text/html").body.textContent ?? "";
+
 type Counts = Record<string, number>;
 type Scan = { id: string; target: string; scan_type: string; authenticated: boolean; openapi_url: string; status: string; stage: string; progress: number; error: string; counts: Counts;
   created_at: string; finished_at: string | null; started_by: string; retest_of: string | null };
@@ -151,9 +154,9 @@ export function ZapScans({ refresh = 0 }: { refresh?: number }) {
                 </div>
                 <small className="muted zap-f-where">{f.method} {f.url}{f.param ? ` · parameter ${f.param}` : ""}{f.cwe ? ` · CWE-${f.cwe}` : ""}</small>
                 <details><summary>Details and what to do</summary>
-                  <p>{f.description.replace(/<[^>]+>/g, "")}</p>
+                  <p>{plainText(f.description)}</p>
                   {f.evidence && <p><small className="muted">Evidence:</small> <code>{f.evidence.slice(0, 300)}</code></p>}
-                  <p><strong>What to do:</strong> {f.solution.replace(/<[^>]+>/g, "")}</p>
+                  <p><strong>What to do:</strong> {plainText(f.solution)}</p>
                 </details>
                 <div className="zap-f-track">
                   <input aria-label="Note" placeholder="Note (required to accept the risk)" value={notes[f.id] ?? f.note} onChange={(e) => setNotes({ ...notes, [f.id]: e.target.value })} />
