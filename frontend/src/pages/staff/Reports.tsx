@@ -32,6 +32,16 @@ export function Reports() {
   }, [query]);
   return (
     <div className="reports-page">
+      <header className="print-letterhead" aria-hidden="true">
+        <div className="print-letterhead-row">
+          <img src="/bhutan-emblem.png" alt="" />
+          <div><strong>BHUTAN INFOCOMM &amp; MEDIA AUTHORITY</strong><span>MINISTRY OF INDUSTRY, COMMERCE AND EMPLOYMENT</span></div>
+          <img src="/bicma-logo.png" alt="" />
+        </div>
+        <hr />
+        <h1>{rep?.title}{rep?.subtitle ? ` · ${rep.subtitle}` : ""}</h1>
+        <p>Date: {new Date().toLocaleString("en-GB", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+      </header>
       <PageHeader icon="chart" title="Reports" subtitle="View, print and export your complaint summary. Results update automatically when you change a filter." />
       <section className="card report-builder" aria-label="Report filters">
         <fieldset className="report-builder-fields">

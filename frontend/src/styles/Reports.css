@@ -205,3 +205,18 @@
   .reports-page .bt-map-stage { padding: 12px; }
 }
 @media print { .report-overview { break-inside: avoid; } .reports-page .bt-map-stage { background-image: none; } }
+
+/* Printed copy: the same letterhead as the PDF reports (national emblem, authority name, BICMA logo). Hidden on screen. */
+.print-letterhead { display: none; }
+@media print {
+  .print-letterhead { display: block; margin-bottom: 14px; text-align: center; color: #000; }
+  .print-letterhead-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .print-letterhead-row img { width: 72px; height: auto; }
+  .print-letterhead-row div { display: grid; gap: 4px; flex: 1; }
+  .print-letterhead-row strong { font-size: 14pt; }
+  .print-letterhead-row span { font-size: 9pt; }
+  .print-letterhead hr { border: 0; border-top: 1px solid #888; margin: 10px 0; }
+  .print-letterhead h1 { margin: 0 0 4px; font-size: 17pt; }
+  .print-letterhead p { margin: 0; font-size: 10pt; color: #444; }
+  .report-result-heading h2 { display: none; }
+}
