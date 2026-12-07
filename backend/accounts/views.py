@@ -551,7 +551,7 @@ class NdiStatusView(APIView):
 
     authentication_classes = [CsrfOnlyAuthentication]
     permission_classes = [AllowAny]
-    throttle_scope = "login"
+    throttle_scope = "ndi_status"  # polled every 2 seconds, so it has its own, higher limit
 
     def get(self, request):
         from datetime import timedelta
