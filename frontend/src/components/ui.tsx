@@ -23,8 +23,8 @@ export function StatusBadge({ value, label }: { value: string; label: string }) 
   return <span className={`badge ${TONE[value] ?? ""}`} data-status={value}><Icon name={TONE[value] === "ok" ? "check" : TONE[value] === "bad" ? "close" : TONE[value] === "warn" ? "clock" : "complaint"} size={14} />{label}</span>;
 }
 
-export const fmt = (iso: string) => new Date(iso).toLocaleString();
-export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString();
+export const fmt = (iso: string) => new Date(iso).toLocaleString("en-GB");
+export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB");
 
 export function PageHeader({ icon, title, subtitle, children }: { icon: IconName; title: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
   return (

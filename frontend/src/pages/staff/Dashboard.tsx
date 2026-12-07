@@ -9,6 +9,7 @@ import { EmptyState, PanelTitle, StatusBadge, fmtDate } from "../../components/u
 import { type Dashboard, type Meta, type StatItem } from "../../types";
 import { useList } from "../../useList";
 import "../../styles/Dashboard.css";
+import { DateInput } from "../../components/DateInput";
 
 function BarList({ title, icon, items, link }: { title: string; icon: IconName; items: StatItem[]; link?: boolean }) {
   const total = items.reduce((n, i) => n + i.count, 0);
@@ -121,8 +122,8 @@ export function DashboardPage() {
         <button type="submit" className="dash-hero-refresh" onClick={reload}><Icon name="refresh" />Refresh</button>
       </header>
       <div className="card filter-bar" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(150px, 100%), 1fr))" }}>
-        <label><span>From</span><input type="date" value={sp.get("date_from") ?? ""} onChange={set("date_from")} /></label>
-        <label><span>To</span><input type="date" value={sp.get("date_to") ?? ""} onChange={set("date_to")} /></label>
+        <label><span>From</span><DateInput value={sp.get("date_from") ?? ""} onChange={set("date_from")} /></label>
+        <label><span>To</span><DateInput value={sp.get("date_to") ?? ""} onChange={set("date_to")} /></label>
         {user && ["supervisor", "super_admin"].includes(user.base_role) && <label><span>Division</span><select value={sp.get("division") ?? ""} onChange={set("division")}><option value="">All</option>{meta.data?.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         <label><span>Category</span><select value={sp.get("category") ?? ""} onChange={set("category")}><option value="">All</option>{meta.data?.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label><span>Provider</span><select value={sp.get("provider") ?? ""} onChange={set("provider")}><option value="">All</option>{meta.data?.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

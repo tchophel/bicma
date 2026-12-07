@@ -13,6 +13,7 @@ import "../../styles/Directory.css";
 import "../../styles/Users.css";
 import "../../styles/MasterTheme.css";
 import { focusOnMount } from "../../components/focus";
+import { DateInput } from "../../components/DateInput";
 
 
 export function Users() {
@@ -159,8 +160,8 @@ export function Users() {
               <Field label="Employee ID" hint="Needed to sign in with Bhutan NDI; must match the EID in their NDI wallet. The other details are filled in automatically."><input placeholder="e.g. EMP001" autoComplete="off" value={form.employee_id} onChange={(e) => setEmployeeId(e.target.value)} />
                 {lookupNote.text && <span className={`lookup-note ${lookupNote.kind}`} role="status">{lookupNote.text}</span>}</Field>
               <Field label="Designation"><input placeholder="e.g. Senior Officer" value={form.designation} onChange={set("designation")} /></Field>
-              <Field label="Date of birth" hint="Checked against the Bhutan NDI wallet when this person signs in."><input type="date" max={new Date().toISOString().slice(0, 10)} value={form.date_of_birth} onChange={set("date_of_birth")} /></Field>
-              <Field label="Date of appointment" hint="Checked against the Bhutan NDI wallet when this person signs in."><input type="date" max={new Date().toISOString().slice(0, 10)} value={form.date_of_appointment} onChange={set("date_of_appointment")} /></Field>
+              <Field label="Date of birth" hint="Checked against the Bhutan NDI wallet when this person signs in."><DateInput max={new Date().toISOString().slice(0, 10)} value={form.date_of_birth} onChange={set("date_of_birth")} /></Field>
+              <Field label="Date of appointment" hint="Checked against the Bhutan NDI wallet when this person signs in."><DateInput max={new Date().toISOString().slice(0, 10)} value={form.date_of_appointment} onChange={set("date_of_appointment")} /></Field>
               <Field label="First name"><input placeholder="Enter first name" autoComplete="given-name" value={form.first_name} onChange={set("first_name")} /></Field>
               <Field label="Last name"><input placeholder="Enter last name" autoComplete="family-name" value={form.last_name} onChange={set("last_name")} /></Field>
               <Field label="Email address" required hint="Used to sign in."><input required type="email" placeholder="official@example.org" autoComplete="off" value={form.email} onChange={set("email")} /></Field>

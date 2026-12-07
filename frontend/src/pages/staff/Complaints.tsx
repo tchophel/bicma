@@ -9,6 +9,7 @@ import { useList } from "../../useList";
 import { ComplaintPanel } from "./ComplaintPopup";
 import { RowActions } from "../../components/RowActions";
 import "../../styles/Complaints.css";
+import { DateInput } from "../../components/DateInput";
 
 /** How long a complaint has been open: green under a week, orange up to two weeks, red beyond. Finished cases show the time taken, in grey. */
 const DAY = 86400000;
@@ -93,8 +94,8 @@ export function Complaints() {
         <label><span>Dzongkhag</span>
           <select value={f.dzongkhag} onChange={set("dzongkhag")}><option value="">Any</option>{meta.data?.dzongkhags.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
         </label>
-        <label><span>Received from</span><input type="date" value={f.date_from} onChange={set("date_from")} /></label>
-        <label><span>Received to</span><input type="date" value={f.date_to} onChange={set("date_to")} /></label>
+        <label><span>Received from</span><DateInput value={f.date_from} onChange={set("date_from")} /></label>
+        <label><span>Received to</span><DateInput value={f.date_to} onChange={set("date_to")} /></label>
         <label><span>Category</span>
           <select value={f.category} onChange={set("category")}>
             <option value="">Any</option>

@@ -14,6 +14,7 @@ import { LocationFields } from "./LocationFields";
 import { inGewog, loadGewogShapes } from "../data/gewogShapes";
 import "../styles/ComplaintForm.css";
 import { focusOnMount } from "./focus";
+import { DateInput } from "./DateInput";
 
 export interface FormResult extends Partial<SimilarInfo> { reference: string; id?: string; draft?: boolean }
 
@@ -247,7 +248,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
     return (
       <Field key={fd.key} label={fd.label} required={fd.required} error={err} hint={fd.hint}>
         {fd.type === "textarea" ? <textarea rows={3} {...common} onChange={(e) => setD(fd.key, e.target.value)} />
-          : fd.type === "date" ? <input type="date" max={fd.past ? today : undefined} {...common} onChange={(e) => setD(fd.key, e.target.value)} />
+          : fd.type === "date" ? <DateInput max={fd.past ? today : undefined} {...common} onChange={(e) => setD(fd.key, e.target.value)} />
           : fd.type === "yesno" ? <YesNoBoxes name={fd.key} value={(val === "Yes" || val === "No" ? val : "") as "Yes" | "No" | ""} onChange={(x) => setD(fd.key, x)} invalid={!!err} />
           : fd.type === "select" ? <select {...common} onChange={(e) => setD(fd.key, e.target.value)}><option value="">Select</option>{fd.options?.map((o) => <option key={o} value={o}>{o}</option>)}</select>
           : fd.type === "provider" ? (() => {
@@ -312,7 +313,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
           <div className="complaint-section-heading"><span className="form-section-icon"><Icon name="send" size={23} /></span><div><span className="form-section-step">SECTION 01</span><h2 id="channel-heading">How was it received?</h2></div></div>
           <div className="row">
             <Field label="Channel" required error={f("channel")}><select required value={v.channel as string} onChange={set("channel")}>{meta.channels.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></Field>
-            <Field label="Date received" required error={f("date_received")}><input required type="date" max={new Date().toISOString().slice(0, 10)} value={v.date_received as string} onChange={set("date_received")} /></Field>
+            <Field label="Date received" required error={f("date_received")}><DateInput required max={new Date().toISOString().slice(0, 10)} value={v.date_received as string} onChange={set("date_received")} /></Field>
           </div>
         </section>
       )}
@@ -483,7 +484,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
               <>
                 <Field label="Title of the post, article or video published" required error={f("subject")}><input required maxLength={200} value={v.subject as string} onChange={set("subject")} /></Field>
                 <div className="row">
-                  <Field label="Date of publication" required error={f("publication_date")}><input type="date" required max={new Date().toISOString().slice(0, 10)} value={v.publication_date as string} onChange={set("publication_date")} /></Field>
+                  <Field label="Date of publication" required error={f("publication_date")}><DateInput required max={new Date().toISOString().slice(0, 10)} value={v.publication_date as string} onChange={set("publication_date")} /></Field>
                   <Field label="Medium of publication" required error={f("medium_of_publication")} hint="Where it was published."><input required placeholder="e.g. newspaper, TV channel, website, social media page" value={v.medium_of_publication as string} onChange={set("medium_of_publication")} /></Field>
                   <Field label="Media house / publisher" error={f("provider")} hint="Optional.">
                     <select value={otherProvider ? OTHER : (v.provider as string)} onChange={(e) => pickProvider(e.target.value)}><option value="">Select</option>{meta.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}<option value={OTHER}>Other / Not listed</option></select>

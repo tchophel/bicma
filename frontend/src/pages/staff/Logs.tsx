@@ -11,6 +11,7 @@ import { AuditLogs } from "./AuditLogs";
 import { ApiStatus } from "../../components/ApiStatus";
 import "../../styles/MasterTheme.css";
 import { focusOnMount } from "../../components/focus";
+import { DateInput } from "../../components/DateInput";
 
 type Kind = "audit" | "api" | "email" | "sms";
 const TABS: { key: Kind; label: string }[] = [
@@ -82,8 +83,8 @@ function LogTable({ kind }: { kind: "api" | "email" | "sms" }) {
             <option value="">All</option>
             {kind === "api" ? <><option value="ok">Successful</option><option value="errors">Errors</option></> : <><option value="sent">Sent</option><option value="failed">Failed</option></>}
           </select></label>
-        <label><span>From</span><input type="date" value={from} onChange={(e) => reset(() => setFrom(e.target.value))} /></label>
-        <label><span>To</span><input type="date" value={to} onChange={(e) => reset(() => setTo(e.target.value))} /></label>
+        <label><span>From</span><DateInput value={from} onChange={(e) => reset(() => setFrom(e.target.value))} /></label>
+        <label><span>To</span><DateInput value={to} onChange={(e) => reset(() => setTo(e.target.value))} /></label>
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       {kind === "sms" && !loading && data?.count === 0 && <p className="notice"><Icon name="help" size={18} /> SMS is a later phase, so nothing has been sent yet. Messages will appear here once an SMS gateway is connected.</p>}
