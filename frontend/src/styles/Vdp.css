@@ -1,0 +1,8 @@
+.vdp { width: min(820px, 100%); margin: 28px auto; padding: 28px clamp(16px, 4vw, 40px) 34px; background: var(--c-surface); border: 1px solid var(--c-border); border-top: 5px solid var(--c-brand-orange); border-radius: 14px; box-shadow: var(--c-shadow); line-height: 1.6; color: var(--c-text); }
+.vdp h1 { margin: 0 0 8px; text-align: center; font-size: clamp(1.5rem, 4vw, 2rem); color: var(--c-primary); }
+.vdp h2 { margin: 26px 0 8px; font-size: 1.2rem; color: var(--c-primary-dark); }
+.vdp p { margin: 0 0 12px; text-align: justify; }
+.vdp ul, .vdp ol { margin: 0 0 12px; padding-left: 1.4rem; }
+.vdp li { margin-bottom: 8px; text-align: justify; }
+.vdp a { color: var(--c-primary); overflow-wrap: anywhere; }
+@media print { .vdp { border: 0; box-shadow: none; margin: 0; } }

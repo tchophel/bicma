@@ -11,6 +11,7 @@ import { Home } from "./pages/public/Home";
 import { Submit, Submitted } from "./pages/public/Submit";
 import { Track } from "./pages/public/Track";
 import { NotFound } from "./pages/public/NotFound";
+import { Vdp } from "./pages/public/Vdp";
 import { Categories } from "./pages/staff/Categories";
 import { ComplaintView } from "./pages/staff/ComplaintView";
 import { Complaints } from "./pages/staff/Complaints";
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="submit" element={<Submit />} />
             <Route path="submitted" element={<Submitted />} />
             <Route path="track" element={<Track />} />
+            <Route path="vulnerability-disclosure-policy" element={<Vdp />} />
             <Route path="help" element={<Navigate to="/staff/help" replace />} />
             <Route path="staff" element={<Login />} />
             <Route path="ndi/return" element={<NdiReturn />} />

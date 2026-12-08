@@ -42,7 +42,7 @@ export function PublicLayout() {
       <footer className={pub.footer}>
         <div className={pub.footInner}>
           <div className={pub.footBrand}><img src="/bicma-logo.png" alt="BICMA logo" className={pub.footLogo} /><strong>BICMA</strong><span>Bhutan InfoComm and Media Authority</span></div>
-          <span className={pub.footCopy}>&copy; {new Date().getFullYear()} BICMA. All rights reserved.<a href="https://tech.gov.bt/Vulnerability-Disclosure-Policy/" target="_blank" rel="noopener noreferrer" className={pub.footVdp}>Vulnerability Disclosure Policy</a></span>
+          <span className={pub.footCopy}>&copy; {new Date().getFullYear()} BICMA. All rights reserved.<Link to="/vulnerability-disclosure-policy" className={pub.footVdp}>Vulnerability Disclosure Policy</Link></span>
           <span className={pub.footCredit}><span className={pub.govtech}><img src="/govtech-logo.png" alt="GovTech Agency logo" width="76" height="28" /></span>Developed by <strong>GovTech Agency</strong></span>
         </div>
       </footer>
