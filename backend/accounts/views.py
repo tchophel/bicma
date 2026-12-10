@@ -571,7 +571,9 @@ class NdiStatusView(APIView):
         NdiVerification.objects.filter(pk=rec.pk).update(consumed=True, user=user)  # one use only
         request.session.pop("ndi_thread", None)
         if user is None:
-            audit.log(request, "auth.login_failed", detail={"method": "ndi", "reason": "no active account for this Employee ID"})
+            from core.utils import mask_id
+            audit.log(request, "auth.login_failed", detail={"method": "ndi", "reason": "no active account for this Employee ID",
+                                                            "wallet_employee_id": mask_id(rec.cid), "wallet_id_length": len(rec.cid or "")})
             return Response({"status": "no_account", "detail": "No active BICMA account is registered for this NDI Employee ID. Contact your Administrator."})
         if settings.NDI.get("REQUIRE_DATES", True):
             # the wallet's Date of Birth and Date of Appointment must be the ones on the account (compared only where the account has them)

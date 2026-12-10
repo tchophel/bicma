@@ -51,14 +51,25 @@ def monthly(request, qs):
             "Name of Complainant", "Contact Number/Particulars", "Issue/ Description", "Remarks"], rows
 
 
-def summary(request, qs):
-    rows = []
-    for r in qs.values("division__name", "category__name").annotate(
+def _summary_groups(qs):
+    return qs.values("division", "division__name", "category", "category__name").annotate(
         total=Count("id"),
         pending=Count("id", filter=Q(internal_status__in=OPEN_STATUSES)),
-        resolved=Count("id", filter=Q(internal_status=S.RESOLVED)),
+        resolved=Count("id", filter=Q(internal_status__in=(S.RESOLVED, S.CLOSED))),  # closed counts as resolved
         closed=Count("id", filter=Q(internal_status__in=(S.CLOSED, S.NOT_WITHIN_MANDATE))),
-    ).order_by("division__name", "category__name"):
+    ).order_by("division__name", "category__name")
+
+
+def _summary_links(qs):
+    """For each summary row, the division and category to filter the complaint list by (so a figure opens the complaints behind it).
+    A row with no division cannot be filtered on, so it gets no link."""
+    return [{"division": str(r["division"]) if r["division"] else "", "category": str(r["category"]) if r["category"] else "uncategorized"}
+            for r in _summary_groups(qs)]
+
+
+def summary(request, qs):
+    rows = []
+    for r in _summary_groups(qs):
         rows.append([r["division__name"] or "Unassigned", r["category__name"] or "Uncategorized", r["total"], r["pending"], r["resolved"], r["closed"]])
     return ["Division", "Category", "Received", "Pending", "Resolved", "Closed"], rows
 
@@ -242,7 +253,8 @@ class ReportView(APIView):
         if key not in REPORTS:
             return Response({"detail": "Unknown report."}, status=404)
         title, fn = REPORTS[key]
-        cols, rows = fn(request, _qs(request))
+        qs = _qs(request)
+        cols, rows = fn(request, qs)
         fmt = request.query_params.get("export")
         if fmt:
             if not has_perm(request.user, "export_reports"):
@@ -251,4 +263,7 @@ class ReportView(APIView):
                 return Response({"detail": "Export as csv, xlsx or pdf."}, status=400)
             audit.log(request, "report.export", entity_type="report", entity_id=key, detail={"format": fmt, "rows": len(rows)})
             return EXPORTERS[fmt](title.replace(" ", "_"), cols, rows, _subtitle(request), _filename(title, request, fmt), _who(request))
-        return Response({"title": title, "subtitle": _subtitle(request), "columns": cols, "rows": rows[:1000], "total_rows": len(rows)})
+        out = {"title": title, "subtitle": _subtitle(request), "columns": cols, "rows": rows[:1000], "total_rows": len(rows)}
+        if key == "summary":
+            out["links"] = _summary_links(qs)[:1000]
+        return Response(out)

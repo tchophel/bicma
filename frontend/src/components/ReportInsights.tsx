@@ -15,10 +15,16 @@ export function ReportInsights({ query }: { query: string }) {
   const [by, setBy] = useState<By>("by_category");
   const total = data?.by_category.reduce((sum, item) => sum + item.count, 0) ?? 0;
   const locations = data?.by_location.filter((item) => item.count > 0 && !/^(not stated|unknown|none|other)$/i.test(item.label)).length ?? 0;
+  const resolved = data?.cards.find((c) => c.label === "Resolved")?.count ?? 0;
+  const topCategory = data?.by_category.find((item) => item.count > 0 && !/^uncategori/i.test(item.label));
+  const place = data?.top_place;
   return (
     <section className="report-insights" aria-label="Report charts and map">
       {data && <div className="report-overview" aria-label="Report overview">
         <div><span className="report-overview-icon"><Icon name="complaint" size={21} /></span><div><span>Complaints in this report</span><strong>{total.toLocaleString()}</strong></div></div>
+        <div><span className="report-overview-icon"><Icon name="check" size={21} /></span><div><span>Resolved</span><strong>{resolved.toLocaleString()}</strong></div></div>
+        <div className="report-overview-text"><span className="report-overview-icon"><Icon name="category" size={21} /></span><div><span>Most complaints: category</span><strong>{topCategory ? topCategory.label : "None yet"}</strong>{topCategory && <small>{topCategory.count} complaint{topCategory.count === 1 ? "" : "s"}</small>}</div></div>
+        <div className="report-overview-text"><span className="report-overview-icon"><Icon name="pin" size={21} /></span><div><span>Most complaints: Dzongkhag</span><strong>{place ? place.label : "None yet"}</strong>{place && <small>{place.count} complaint{place.count === 1 ? "" : "s"}{place.top_category ? (place.top_category.tied ? ` · no single main issue (${place.top_category.count} each)` : ` · mostly ${place.top_category.label} (${place.top_category.count})`) : ""}</small>}</div></div>
         <div><span className="report-overview-icon"><Icon name="map" size={21} /></span><div><span>Locations with reports</span><strong>{locations}</strong></div></div>
         <div><span className="report-overview-icon"><Icon name="category" size={21} /></span><div><span>Categories represented</span><strong>{data.by_category.filter((item) => item.count > 0).length}</strong></div></div>
       </div>}

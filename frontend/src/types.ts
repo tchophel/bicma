@@ -142,6 +142,7 @@ export interface Dashboard {
   overdue: ComplaintRow[];
   recurring: { category: string; provider: string; location: string; count: number }[];
   unassigned_overdue: number;
+  top_place?: { label: string; count: number; top_category: { label: string; count: number; tied: boolean } | null } | null;
   monthly: StatItem[];
   recent: ComplaintRow[];
 }

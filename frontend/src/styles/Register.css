@@ -43,7 +43,7 @@
 .register-page .category-summary-journey li > span { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #ffeedd; color: #b05717; font-size: .8rem; }
 .register-page .category-summary-journey li:first-child { border-color: #f5b77a; background: #fff8ef; }
 .register-page .category-summary-journey li:first-child > span { background: linear-gradient(135deg, #f58220, #c95a12); color: #fff; }
-.register-page .category-summary-actions { width: 100%; }
+.register-page .category-summary-actions { display: flex; justify-content: center; width: 100%; }
 .register-page .category-summary-actions .btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 12px 28px; border: 0; border-radius: 14px; font-size: 1.02rem; font-weight: 700; color: #fff;
   background: linear-gradient(135deg, #f58220, #c95a12); box-shadow: 0 12px 26px rgba(201,90,18,.34); animation: rg-glow 3s 1.4s ease-in-out infinite; transition: transform .18s ease; }
 .register-page .category-summary-actions .btn::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: rgba(255,255,255,.5); transform: translateX(-120%) skewX(-18deg); }

@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from core.utils import parse_uuid
 
-from .models import FINAL_STATUSES, OPEN_STATUSES, InternalStatus as S
+from .models import FINAL_STATUSES, OPEN_STATUSES, InternalStatus as S, ReferenceCounter, ReferenceSerial, reference_length
 
 
 def _date(value):
@@ -13,6 +13,19 @@ def _date(value):
         return dt.date.fromisoformat(value)
     except (ValueError, TypeError):
         return None
+
+
+def _references_ending(number):
+    """Full references for a bare number typed in search ("4704" -> BICMA-2026-1-4704, BICMA-2025-3-4704 ...).
+    References are encrypted, so a partial match is not possible; instead every (year, division code) that exists is tried
+    as an exact match. The number is also tried left-padded to the configured length ("9" -> "0009")."""
+    numbers = {number, number.zfill(reference_length())}
+    out = set()
+    for year, code in ReferenceSerial.objects.values_list("year", "code").distinct():
+        out.update(f"BICMA-{year}-{code}-{n}" for n in numbers)
+    for year in ReferenceCounter.objects.values_list("year", flat=True):
+        out.update(f"BICMA-{year}-{n}" for n in numbers)
+    return list(out)
 
 
 def apply_filters(qs, params, user=None):
@@ -37,6 +50,8 @@ def apply_filters(qs, params, user=None):
         qs = qs.filter(internal_status__in=OPEN_STATUSES)
     elif scope == "closed":
         qs = qs.filter(internal_status__in=FINAL_STATUSES)
+    elif scope == "resolved":  # resolved and closed count together as resolved
+        qs = qs.filter(internal_status__in=(S.RESOLVED, S.CLOSED))
 
     for param, field in (("status", "internal_status"), ("channel", "channel"), ("area_type", "area_type")):
         if p.get(param):
@@ -62,5 +77,8 @@ def apply_filters(qs, params, user=None):
         qs = qs.filter(created_at__date__lte=end)
     if p.get("q"):
         q = p["q"].strip()
-        qs = qs.filter(Q(reference__iexact=q) | Q(subject__icontains=q) | (Q(complainant_name__icontains=q) & Q(confidential=False)) | Q(platform__icontains=q))
+        match = Q(reference__iexact=q) | Q(subject__icontains=q) | (Q(complainant_name__icontains=q) & Q(confidential=False)) | Q(platform__icontains=q)
+        if q.isdigit() and len(q) <= 12:  # just the number at the end of a reference
+            match |= Q(reference__in=_references_ending(q))
+        qs = qs.filter(match)
     return qs

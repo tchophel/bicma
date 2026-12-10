@@ -4,12 +4,17 @@ import { useAuth } from "../../auth";
 import { Icon } from "../../components/Icon";
 import { EmptyState, PageHeader } from "../../components/ui";
 import { ReportInsights } from "../../components/ReportInsights";
+import { ReportDrill, type Drill } from "../../components/ReportDrill";
 import type { Meta } from "../../types";
 import { useList } from "../../useList";
 
 import "../../styles/Reports.css";
 
-interface Report { title: string; subtitle?: string; columns: string[]; rows: (string | number)[][]; total_rows: number }
+interface Report { title: string; subtitle?: string; columns: string[]; rows: (string | number)[][]; total_rows: number; links?: { division: string; category: string }[] }
+
+/** Summary report: Received, Pending, Resolved and Closed open the complaints behind the number (the report's own filters are kept). */
+const SCOPE_BY_COLUMN: Record<string, string> = { Pending: "pending", Resolved: "resolved", Closed: "closed" };
+const WHAT: Record<string, string> = { Received: "All received", Pending: "Pending", Resolved: "Resolved", Closed: "Closed" };
 
 export function Reports() {
   const canExport = !!useAuth().user?.permissions?.includes("export_reports");
@@ -18,6 +23,7 @@ export function Reports() {
   const [rep, setRep] = useState<Report | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
+  const [drill, setDrill] = useState<Drill | null>(null);
   const [generated, setGenerated] = useState({ key: "summary", query: "" });
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const query = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
@@ -68,11 +74,25 @@ export function Reports() {
           </div>
           <div className="table-wrap report-table-wrap"><table className={generated.key === "monthly" ? "report-monthly-table" : "report-data-table"}>
             <thead><tr>{rep.columns.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
-            <tbody>{rep.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j}>{String(v).length > 180 ? <><details className="report-long-text"><summary>{String(v).slice(0, 180)}… <span>Show full text</span></summary><p>{String(v)}</p></details><span className="report-print-text">{String(v)}</span></> : String(v) || "—"}</td>)}</tr>)}</tbody>
+            <tbody>{rep.rows.map((r, i) => <tr key={i}>{r.map((v, j) => {
+              const link = generated.key === "summary" ? rep.links?.[i] : undefined;
+              const col = rep.columns[j];
+              const isCount = col === "Received" || col in SCOPE_BY_COLUMN;
+              let open: Drill | null = null;
+              if (link?.division && (!isCount || Number(v) > 0) && (isCount || col === "Division" || col === "Category")) {
+                const p = new URLSearchParams(generated.query);
+                p.set("division", link.division); p.set("category", link.category);
+                if (SCOPE_BY_COLUMN[col]) p.set("scope", SCOPE_BY_COLUMN[col]);
+                open = { title: String(r[1]), subtitle: `${r[0]} · ${WHAT[col] ?? "All received"}`, params: p.toString() };
+              }
+              const text = String(v).length > 180 ? <><details className="report-long-text"><summary>{String(v).slice(0, 180)}… <span>Show full text</span></summary><p>{String(v)}</p></details><span className="report-print-text">{String(v)}</span></> : String(v) || "—";
+              return <td key={j}>{open ? <button type="button" className="report-cell-link linklike" title="Show these complaints" onClick={() => setDrill(open)}>{text}</button> : text}</td>;
+            })}</tr>)}</tbody>
           </table>{rep.rows.length === 0 && <EmptyState icon="chart">No data for these filters.</EmptyState>}</div>
           {rep.total_rows > rep.rows.length && <p className="muted">Showing the first {rep.rows.length}. Export to get all rows.</p>}
         </section>
       )}
+      <ReportDrill drill={drill} onClose={() => setDrill(null)} />
       {busy && <p className="report-start-note" role="status"><Icon name="refresh" size={20} />Loading report…</p>}
     </div>
   );

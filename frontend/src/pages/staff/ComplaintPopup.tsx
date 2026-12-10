@@ -57,7 +57,7 @@ export function ComplaintPanel({ id, onClose, onChanged }: { id: string; onClose
           <section className="complaint-popup-card">
           <h3 className="side-h"><Icon name="complaint" size={18} />Description</h3>
           <div className="desc">{c.description}</div>
-          {c.incident_date && <p className="incident-meta"><Icon name="clock" size={16} />Incident date: {new Date(c.incident_date + "T00:00:00").toLocaleDateString()}</p>}
+          {c.incident_date && <p className="incident-meta"><Icon name="clock" size={16} />Incident: {new Date(c.incident_date + "T00:00:00").toLocaleDateString()}{c.incident_time ? ` at ${c.incident_time.slice(0, 5)}` : ""}</p>}
           {c.additional_info && <p className="muted" style={{ marginBottom: 0 }}>{c.additional_info}</p>}
           </section>
           <section className="complaint-popup-card">

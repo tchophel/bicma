@@ -17,7 +17,7 @@ SELF_OTHERS_MCD = [["self", "For myself"], ["individual", "On behalf of another 
 IDENTITY = {
     "std": {"location": True, "present_address": False, "complaining_for": SELF_OTHERS_STD, "other_party_label": "Name of other concerned party"},
     "iid": {"location": True, "present_address": False, "complaining_for": None, "other_party_label": ""},
-    "mcd": {"location": False, "present_address": True, "complaining_for": SELF_OTHERS_MCD, "other_party_label": "Name of the individual or organisation"},
+    "mcd": {"location": False, "present_address": False, "complaining_for": SELF_OTHERS_MCD, "other_party_label": "Name of the individual or organisation"},
 }
 DESCRIPTION = {"std": "Detailed description of the complaint", "iid": "Detailed description of the complaint", "mcd": "Brief description"}
 GENERAL_DOC = {"key": "supporting", "label": "Supporting documents (photos, PDF, etc.)", "required": False}

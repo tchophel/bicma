@@ -33,6 +33,14 @@ def iso_date(value):
     return ""
 
 
+def mask_id(value, keep=3):
+    """An ID with all but its last `keep` characters hidden, for logs: "12345678901" -> "********901". Short values are fully hidden."""
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    return "*" * (len(value) - keep) + value[-keep:] if len(value) > keep * 2 else "*" * len(value)
+
+
 def proper_name(value):
     """A person's name with a capital letter at the start of each word: "dechen LHAM" -> "Dechen Lham". A word that already mixes
     capitals and small letters ("McDonald") is kept, only its first letter is made a capital. Extra spaces are removed."""

@@ -72,6 +72,11 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
         if draft:
             return self._tidy(attrs)
         errors = {}
+        day, at = attrs.get("incident_date"), attrs.get("incident_time")
+        if at and not day:
+            errors["incident_date"] = "Enter the date as well as the time."
+        elif day and at and day == timezone.localdate() and at > timezone.localtime().time().replace(tzinfo=None):
+            errors["incident_time"] = "The incident time cannot be in the future."
 
         def need(field, msg="This field is required."):
             if not attrs.get(field):
@@ -85,13 +90,11 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
         spec = formspecs.spec_for(cat)
         if spec:
             ident = spec["identity"]
-            need("complainant_name", "Enter the name.")
             if spec["description"] and spec["description"]["required"]:
                 need("description")
             if attrs.get("cid") and not CID_RE.match(attrs["cid"]):
                 errors["cid"] = "The CID must be 11 digits."
             if not offline:
-                need("cid", "Enter your CID.")
                 need("phone", "Enter your contact number.")
                 if not attrs.get("declaration_accepted"):
                     errors["declaration_accepted"] = "You must accept the declaration."
@@ -124,7 +127,7 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
             iid = division_name.startswith("infocomm")
             ctype = attrs.get("complainant_type", "individual")
             individual = ctype == "individual"
-            for f in ("complainant_name", "description", "category"):
+            for f in ("description", "category"):
                 need(f)
             if ctype == "agency":
                 need("agency_name", "Enter the agency name.")
@@ -134,15 +137,12 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
                         errors["cid"] = "The CID must be 11 digits."
                     elif not individual and len(attrs["cid"]) > 20:
                         errors["cid"] = "Enter at most 20 characters."
-                if not offline:
-                    need("cid", "Enter your CID." if individual else "Enter the CID or licence number.")
             if not offline:
                 need("phone", "Enter your contact number.")
                 if not attrs.get("declaration_accepted"):
                     errors["declaration_accepted"] = "You must accept the declaration."
             if media:
                 need("subject", "Enter the title of the post, article or video.")
-                need("present_address", "Enter the present address.")
                 need("medium_of_publication", "Enter the medium of publication.")
                 need("publication_date", "Enter the date of publication.")
                 need("nature_of_complaint", "Select at least one nature of complaint.")

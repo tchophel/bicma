@@ -43,13 +43,9 @@ class DashboardView(APIView):
             {"label": "Pending", "count": open_qs.count(), "query": "scope=pending"},
             {"label": "Awaiting supervisor approval", "count": qs.filter(internal_status=S.PENDING_APPROVAL).count(), "query": f"status={S.PENDING_APPROVAL}"},
             {"label": "Submitted for approval", "count": qs.filter(internal_status=S.SUBMITTED).count(), "query": f"status={S.SUBMITTED}"},
-            {"label": "Resolved", "count": qs.filter(internal_status=S.RESOLVED).count(), "query": f"status={S.RESOLVED}"},
+            {"label": "Resolved", "count": qs.filter(internal_status__in=(S.RESOLVED, S.CLOSED)).count(), "query": "scope=resolved"},  # closed counts as resolved
             {"label": "Closed", "count": qs.filter(internal_status__in=CLOSED).count(), "query": "scope=closed"},
-            {"label": "Overdue", "count": open_qs.filter(paused_at__isnull=True, resolution_due_at__lt=now).count(), "query": "scope=overdue"},
-            {"label": "Due soon", "count": apply_filters(qs, {"scope": "due_soon"}).count(), "query": "scope=due_soon"},
         ]
-        if user.base_role in (Role.FOCAL, Role.SUPER_ADMIN):
-            cards.insert(1, {"label": "Awaiting triage", "count": qs.filter(internal_status__in=[S.RECEIVED, S.TRIAGE, S.REFERRED]).count(), "query": "scope=triage"})
         if user.base_role == Role.INVESTIGATOR:
             cards.insert(2, {"label": "My assigned", "count": qs.filter(assigned_to=user, internal_status__in=OPEN_STATUSES).count(), "query": "scope=mine"})
 
@@ -64,6 +60,16 @@ class DashboardView(APIView):
                             .annotate(n=Count("id")).order_by("-n")[:10]],
             "by_location": _group(qs, "dzongkhag", "dzongkhag__name", "dzongkhag", "Not stated"),
         }
+
+        # The Dzongkhag complaints came from most, and the category most reported there (used by the Reports overview).
+        top = qs.exclude(dzongkhag=None).values("dzongkhag", "dzongkhag__name").annotate(n=Count("id")).order_by("-n", "dzongkhag__name").first()
+        data["top_place"] = None
+        if top:
+            cats = list(qs.filter(dzongkhag=top["dzongkhag"]).exclude(category=None).values("category__name")
+                        .annotate(n=Count("id")).order_by("-n", "category__name")[:2])
+            tied = len(cats) == 2 and cats[0]["n"] == cats[1]["n"]  # no single most common category
+            data["top_place"] = {"label": top["dzongkhag__name"], "count": top["n"],
+                                 "top_category": {"label": cats[0]["category__name"], "count": cats[0]["n"], "tied": tied} if cats else None}
 
         acked = qs.exclude(first_response_at=None).values_list("created_at", "first_response_at")
         solved = qs.exclude(resolved_at=None).values_list("created_at", "resolved_at")

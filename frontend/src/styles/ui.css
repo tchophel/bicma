@@ -52,3 +52,10 @@ button.chip { border: 0; cursor: pointer; font: inherit; font-size: .82rem; font
 .timeline-row li:last-child { padding-bottom: 0; }
 .timeline-row li::before { left: 28px; right: 4px; top: 11px; bottom: auto; width: auto; height: 2px; }
 .timeline-row li:last-child::before { display: none; }
+/* DateInput with a calendar button */
+.date-picker-wrap { position: relative; display: block; }
+.date-picker-wrap > input[type="text"] { width: 100%; padding-right: 44px; }
+.date-picker-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.date-picker-btn { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--c-primary); cursor: pointer; }
+.date-picker-btn:hover { background: #fff0df; }
+.date-picker-btn:focus-visible { outline: 3px solid #fcebe0; outline-offset: 1px; }

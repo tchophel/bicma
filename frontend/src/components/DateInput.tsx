@@ -1,4 +1,5 @@
-import { useEffect, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { Icon } from "./Icon";
 
 /** A date field that always reads day / month / year (DD/MM/YYYY), whatever the phone or browser language is.
  *  It takes and gives the date as YYYY-MM-DD (what the server stores), like a normal date input. */
@@ -28,17 +29,20 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onC
   onChange: (e: { target: { value: string } }) => void;
   min?: string;
   max?: string;
+  /** Adds a calendar button that opens the browser's date picker; typing DD/MM/YYYY still works. */
+  picker?: boolean;
 };
 
-export function DateInput({ value, onChange, min, max, onBlur, ...rest }: Props) {
+export function DateInput({ value, onChange, min, max, onBlur, picker, ...rest }: Props) {
   const [text, setText] = useState(toText(value));
   const [bad, setBad] = useState("");
   // The value changed from outside (form reset, saved record loaded): show it.
   useEffect(() => { if (toIso(text) !== (value || null) && !(value === "" && text !== "" && toIso(text) === null)) setText(toText(value)); }, [value]);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  const nativeRef = useRef<HTMLInputElement>(null);
   const problem = (iso: string) => (min && iso < min ? "That date is too early." : max && iso > max ? "That date is in the future." : "");
 
-  return (
+  const field = (
     <input {...rest} type="text" inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" maxLength={10} value={text}
       pattern="\d{2}/\d{2}/\d{4}" title="Day/Month/Year, for example 02/01/1999" aria-invalid={bad ? true : undefined}
       onChange={(e) => {
@@ -53,5 +57,18 @@ export function DateInput({ value, onChange, min, max, onBlur, ...rest }: Props)
         onChange({ target: { value: p ? "" : iso } });
       }}
       onBlur={(e) => { onBlur?.(e); if (bad) e.target.reportValidity(); }} />
+  );
+  if (!picker) return field;
+  // The calendar is the browser's own date picker on a hidden date input; what is picked fills the typed box.
+  return (
+    <span className="date-picker-wrap">
+      {field}
+      <input ref={nativeRef} type="date" className="date-picker-native" tabIndex={-1} aria-hidden="true" min={min} max={max} value={value || ""}
+        onChange={(e) => { const iso = e.target.value; setText(toText(iso)); setBad(""); onChange({ target: { value: iso } }); }} />
+      <button type="button" className="date-picker-btn" aria-label="Choose a date from the calendar" title="Choose a date"
+        onClick={() => { const n = nativeRef.current; if (!n) return; try { n.showPicker(); } catch { n.focus(); n.click(); } }}>
+        <Icon name="calendar" size={18} />
+      </button>
+    </span>
   );
 }

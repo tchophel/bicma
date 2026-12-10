@@ -1,6 +1,6 @@
 import { Icon } from "../../components/Icon";
 import { Loader } from "../../components/Loader";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth";
 import { EmptyState, PageHeader, StatusBadge, fmtDate } from "../../components/ui";
@@ -14,6 +14,9 @@ import { DateInput } from "../../components/DateInput";
 /** How long a complaint has been open: green under a week, orange up to two weeks, red beyond. Finished cases show the time taken, in grey. */
 const DAY = 86400000;
 const PAGE_SIZE = 20;  // the server sends 20 complaints at a time
+
+/** "BICMA-2026-1-4704" -> "4704": the list shows only the running number; the full reference is in the tooltip and everywhere else. */
+const shortRef = (ref: string) => ref.split("-").pop() || ref;
 
 export function DaysOpen({ c }: { c: ComplaintRow }) {
   const done = c.closed_at ?? (["resolved", "closed", "not_within_mandate"].includes(c.internal_status) ? c.resolved_at : null);
@@ -55,6 +58,8 @@ export function Complaints() {
   );
   const set = (k: string) => (e: { target: { value: string } }) => update({ [k]: e.target.value, page: "" });
   const filtered = Object.values(f).some(Boolean);
+  const advanced = [f.scope, f.status, f.priority, f.provider, f.dzongkhag, f.date_from, f.date_to, f.category].filter(Boolean).length;
+  const [showFilters, setShowFilters] = useState(advanced > 0);
   const STATUSES = ["received", "triage", "assigned", "investigating", "awaiting_information", "referred", "submitted", "pending_approval", "management_rejected", "resolved", "not_within_mandate", "closed"];
   const canRegister = !!user?.permissions?.includes("register_complaint");
   return (
@@ -63,9 +68,15 @@ export function Complaints() {
         {canRegister && <Link className="btn" to="/staff/register"><Icon name="plus" />Register complaint</Link>}
       </PageHeader>
       <section className="complaints-filters" aria-label="Search and filter complaints">
-      <div className="complaints-filter-heading"><div><Icon name="search" size={19} /><h2>Find a complaint</h2></div><span>Filter by case details or date received</span></div>
-      <div className="filter-bar">
-        <label><span>Search</span><div className="search-wrap"><Icon name="search" /><input value={f.q} onChange={set("q")} placeholder="Reference, subject or name" /></div></label>
+      <div className="mail-search">
+        <Icon name="search" size={20} />
+        <input type="search" aria-label="Search complaints" value={f.q} onChange={set("q")} placeholder="Search by reference, subject or name" />
+        {f.q && <button type="button" className="mail-search-clear" aria-label="Clear search" onClick={() => update({ q: "", page: "" })}><Icon name="close" size={16} /></button>}
+        <button type="button" className={`mail-filter-toggle${showFilters ? " open" : ""}`} aria-expanded={showFilters} aria-controls="complaint-filter-panel" onClick={() => setShowFilters((x) => !x)}>
+          <Icon name="filter" size={18} />Filters{advanced > 0 && <span className="mail-filter-count">{advanced}</span>}
+        </button>
+      </div>
+      <div id="complaint-filter-panel" className="filter-bar" hidden={!showFilters}>
         <label><span>Scope</span>
           <select value={f.scope} onChange={set("scope")}>
             <option value="">All I can see</option>
@@ -74,6 +85,7 @@ export function Complaints() {
             <option value="pending">Pending (open)</option>
             <option value="overdue">Overdue</option>
             <option value="due_soon">Due soon</option>
+            <option value="resolved">Resolved (including closed)</option>
             <option value="closed">Closed</option>
             {canRegister && <option value="drafts">My drafts</option>}
             {user?.division && <option value="division">My division</option>}
@@ -124,7 +136,7 @@ export function Complaints() {
           <tbody>
             {data?.results.map((c, i) => (
               <tr key={c.id} style={{ "--i": Math.min(i, 14) } as React.CSSProperties} className={`clickable ${String(c.id) === openId ? "row-active" : ""}${c.viewed === false ? " row-unviewed" : ""}`} onClick={() => update({ open: String(c.id) })}>
-                <td><button type="button" className="ref-link linklike" aria-label={`Open ${c.reference}`} onClick={(e) => { e.stopPropagation(); update({ open: String(c.id) }); }}>{c.reference}</button></td>
+                <td><button type="button" className="ref-link linklike" aria-label={`Open ${c.reference}`} title={c.reference} onClick={(e) => { e.stopPropagation(); update({ open: String(c.id) }); }}>{shortRef(c.reference)}</button></td>
                 <td className="complaint-subject">{c.subject}
                   <small className="muted cell-sub">{c.category_name}{c.priority_name ? ` · ${c.priority_name}` : ""}</small></td>
                 <td>{c.assigned_to_name ?? "—"}<small className="muted cell-sub">{c.division_name ?? "Unassigned"}</small></td>

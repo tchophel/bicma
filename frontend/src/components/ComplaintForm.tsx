@@ -134,8 +134,6 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
   const isMedia = dn.startsWith("media");
   const isIid = dn.startsWith("infocomm");
   const isStd = dn.startsWith("spectrum");
-  const catGroups = (meta?.divisions ?? []).map((d) => ({ d, cats: (meta?.categories ?? []).filter((c) => c.default_division === d.id) })).filter((g) => g.cats.length);
-  const ungrouped = (meta?.categories ?? []).filter((c) => !c.default_division);
   function toggleNature(n: string) {
     const next = natures.includes(n) ? natures.filter((x) => x !== n) : [...natures, n];
     setNatures(next);
@@ -216,6 +214,19 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
   };
   const setD = (k: string, val: string | string[]) => setDet((p) => ({ ...p, [k]: val }));
   const today = new Date().toISOString().slice(0, 10);
+  // "When did it happen?": the date and the time together; stored as the incident date and incident time
+  const localNow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
+  const localToday = localNow.slice(0, 10), localTime = localNow.slice(11, 16);
+  const whenField = (
+    <Field label="When did it happen?" error={f("incident_date") || f("incident_time")} hint="Optional. The date and the time together.">
+      <div className="when-pair">
+        <DateInput picker max={localToday} value={v.incident_date as string}
+          onChange={(e) => setV((p) => ({ ...p, incident_date: e.target.value, ...(e.target.value ? {} : { incident_time: "" }) }))} />
+        <input type="time" aria-label="Time it happened" value={v.incident_time as string} disabled={!v.incident_date}
+          max={v.incident_date === localToday ? localTime : undefined} onChange={set("incident_time")} />
+      </div>
+    </Field>
+  );
   const renderField = (fd: FormField) => {
     if (!shown(fd.when)) return null;
     const err = f(`details.${fd.key}`);
@@ -323,7 +334,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
         <div className="category-summary-copy">
           <span className="form-section-step">LET’S GET STARTED</span>
           <h2>{cat ? cat.name : "What is your complaint about?"}</h2>
-          <p>{cat ? (offline ? `${division?.name ?? "Division decided in triage"}` : "Your complaint will be sent to the right BICMA team.") : "Choose the category that best describes your complaint to begin."}</p>
+          <p>{cat ? "Your complaint will be sent to the right BICMA team." : "Choose the category that best describes your complaint to begin."}</p>
         </div>
         <p className="category-summary-intro">Share what happened and the outcome you’d like. We’ll guide you through the details.</p>
         <ol className="category-summary-journey" aria-label="Complaint submission steps"><li><span>1</span>Choose a category</li><li><span>2</span>Add your details</li><li><span>3</span>Review &amp; submit</li></ol>
@@ -340,19 +351,16 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
       </nav>
       <section className="form-section complaint-category-section" aria-labelledby="form-a-heading">
         <div className="complaint-section-heading"><span className="form-section-icon"><Icon name="category" size={22} /></span><div><span className="form-section-step">SECTION 01</span><h2 id="form-a-heading">Choose a category</h2></div></div>
-        <p className="muted">{t("Choose the category that best fits. The most reported categories are listed first. It decides which form you fill in.", "Choose the category. It decides the responsible division and the form shown.")}</p>
+        <p className="muted">Choose the category that best fits. The most reported categories are listed first. It decides which form you fill in.</p>
         <div className="row">
           <Field label="Complaint category" required error={f("category")}>
-            <CategoryPicker focusOnOpen required invalid={!!f("category")} value={v.category as string} hideAbout={!offline}
-              groups={offline
-                ? [...catGroups.map((g) => ({ label: g.d.name, cats: g.cats })), ...(ungrouped.length ? [{ label: "Other", cats: ungrouped }] : [])]
-                : [{ label: "", cats: [...(meta?.categories ?? [])].sort((a, b) => (a.popularity ?? 9999) - (b.popularity ?? 9999)) }]}  /* public: one list, most reported first, no division names */
+            <CategoryPicker focusOnOpen required invalid={!!f("category")} value={v.category as string} hideAbout
+              groups={[{ label: "", cats: [...(meta?.categories ?? [])].sort((a, b) => (a.popularity ?? 9999) - (b.popularity ?? 9999)) }]}  /* one list, most reported first, no division names (public and staff) */
               onChange={(id) => { set("category")({ target: { value: id } }); setDet({}); setSlotFiles({}); }} />
           </Field>
-          {!offline && cat?.description && (
+          {cat?.description && (
             <div className="catpick catpick-aside" aria-live="polite"><div className="catpick-about"><span className="catpick-about-icon" aria-hidden="true"><Icon name="help" size={18} /></span><div><strong>About this category</strong><p>{cat.description}</p></div></div></div>
           )}
-          {offline && <Field label="Division" hint="Filled in from the category."><input readOnly value={cat ? (division?.name ?? "Decided in triage") : ""} placeholder="Chosen from the category" /></Field>}
         </div>
       </section>
 
@@ -363,20 +371,17 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
               <section className="form-section" aria-labelledby="identity-heading">
                 <div className="complaint-section-heading"><span className="form-section-icon"><Icon name="users" size={23} /></span><div><span className="form-section-step">SECTION 02</span><h2 id="identity-heading">Your details</h2><p className="section-description">Tell us who is making this complaint and how we can contact you.</p></div></div>
                 <div className="row">
-                  <Field label="CID number" required={!offline} error={f("cid")} hint={cidState === "loading" ? "Looking up the name…" : cidState === "found" ? "Name filled from the citizen registry." : cidState === "missing" ? "No registry record found. Enter the name by hand." : cidState === "unavailable" ? "Registry lookup is unavailable. Enter the name by hand." : "11 digits. The name is filled in automatically."}>
-                    <input required={!offline} inputMode="numeric" pattern="\d{11}" maxLength={11} placeholder="11-digit CID" value={v.cid as string} onChange={onCid} autoComplete="off" />
+                  <Field label="CID number" error={f("cid")} hint={cidState === "loading" ? "Looking up the name…" : cidState === "found" ? "Name filled from the citizen registry." : cidState === "missing" ? "No registry record found. Enter the name by hand." : cidState === "unavailable" ? "Registry lookup is unavailable. Enter the name by hand." : "11 digits. The name is filled in automatically."}>
+                    <input inputMode="numeric" pattern="\d{11}" maxLength={11} placeholder="11-digit CID" value={v.cid as string} onChange={onCid} autoComplete="off" />
                   </Field>
-                  <Field label={spec.division === "mcd" ? "Name of the complainant (person, firm, institute or agency)" : "Name"} required error={f("complainant_name")}>
-                    <input required readOnly={cidState === "found"} placeholder={cidState === "loading" ? "Looking up…" : "Enter the name"} value={v.complainant_name as string} onChange={set("complainant_name")} onBlur={tidyName} autoComplete="name" />
+                  <Field label={spec.division === "mcd" ? "Name of the complainant (person, firm, institute or agency)" : "Name"} error={f("complainant_name")}>
+                    <input readOnly={cidState === "found"} placeholder={cidState === "loading" ? "Looking up…" : "Enter the name"} value={v.complainant_name as string} onChange={set("complainant_name")} onBlur={tidyName} autoComplete="name" />
                   </Field>
                   <Field label="Contact number" required={!offline} error={f("phone")} hint="8-digit Bhutan number"><input required={!offline} type="tel" pattern="(\+975)?\d{8}" autoComplete="tel" placeholder="17123456" value={v.phone as string} onChange={set("phone")} /></Field>
                   <Field label="Email" error={f("email")} hint="Optional. Used for the acknowledgement and updates."><input type="email" autoComplete="email" placeholder="you@example.com" value={v.email as string} onChange={set("email")} /></Field>
                 </div>
                 {spec.identity.present_address && <Field label="Present address" required error={f("present_address")}><textarea required rows={2} value={v.present_address as string} onChange={set("present_address")} /></Field>}
-                {(spec.identity.location || spec.identity.complaining_for) && <div className="complaint-location-party-row">
-                  {spec.identity.location && <LocationFields meta={meta} dzongkhag={v.dzongkhag as string} gewog={v.gewog as string} detail={v.location_detail as string}
-                    errors={{ dzongkhag: f("dzongkhag"), gewog: f("gewog"), detail: f("location_detail") }} detailLabel="Specific location" detailHint="Optional. Your village, landmark or street."
-                    onChange={(x) => setV((p) => ({ ...p, ...(x.dzongkhag !== undefined ? { dzongkhag: x.dzongkhag } : {}), ...(x.gewog !== undefined ? { gewog: x.gewog } : {}), ...(x.detail !== undefined ? { location_detail: x.detail } : {}) }))} />}
+                {spec.identity.complaining_for && <div className="complaint-location-party-row">
                   {spec.identity.complaining_for && <Field label="Complaining on behalf of" required error={f("complaining_for")}>
                     <select required value={v.complaining_for as string} onChange={set("complaining_for")}>{spec.identity.complaining_for.map(([val, label]) => <option key={val} value={val}>{label}</option>)}</select>
                   </Field>}
@@ -400,10 +405,33 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
               </section>
               <section className="form-section complaint-details" aria-labelledby="details-heading">
                 <div className="complaint-section-heading"><span className="form-section-icon"><Icon name="complaint" size={23} /></span><div><span className="form-section-step">SECTION 03</span><h2 id="details-heading">Your complaint</h2><p className="section-description">Share the details and supporting evidence. Submission date and time are recorded automatically.</p></div></div>
-                {spec.fields.map(renderField)}
-                {extraQuestions}
-                {alreadyQuestion}
-                {spec.description && <Field label={spec.description.label} required={spec.description.required} error={f("description")}><textarea required={spec.description.required} rows={5} value={v.description as string} onChange={set("description")} /></Field>}
+                {spec.identity.location && (
+                  <div className="complaint-block">
+                    <h3 className="complaint-block-title"><span><Icon name="pin" size={18} /></span>Where did it happen?<small>Choose the Dzongkhag first, then the Gewog.</small></h3>
+                    <div className="complaint-block-grid three">
+                      <LocationFields meta={meta} dzongkhag={v.dzongkhag as string} gewog={v.gewog as string} detail={v.location_detail as string}
+                        errors={{ dzongkhag: f("dzongkhag"), gewog: f("gewog"), detail: f("location_detail") }} detailLabel="Specific location" detailHint="Optional. Your village, landmark or street."
+                        onChange={(x) => setV((p) => ({ ...p, ...(x.dzongkhag !== undefined ? { dzongkhag: x.dzongkhag } : {}), ...(x.gewog !== undefined ? { gewog: x.gewog } : {}), ...(x.detail !== undefined ? { location_detail: x.detail } : {}) }))} />
+                    </div>
+                  </div>
+                )}
+                {(spec.fields.length > 0 || (cat?.extra_fields ?? []).length > 0 || alreadyQuestion) && (
+                  <div className="complaint-block">
+                    <h3 className="complaint-block-title"><span><Icon name="category" size={18} /></span>About the service</h3>
+                    <div className="complaint-block-grid">
+                      {spec.fields.map(renderField)}
+                      {extraQuestions}
+                      {alreadyQuestion}
+                    </div>
+                  </div>
+                )}
+                <div className="complaint-block">
+                  <h3 className="complaint-block-title"><span><Icon name="edit" size={18} /></span>What happened?</h3>
+                  <div className="complaint-block-grid">
+                    {spec.description && <Field label={spec.description.label} required={spec.description.required} error={f("description")}><textarea required={spec.description.required} rows={5} value={v.description as string} onChange={set("description")} /></Field>}
+                    {whenField}
+                  </div>
+                </div>
                 {similarNotice}
                 {spec.geo && <>
                 <h3 className="complaint-subheading">Where is the issue?</h3>
@@ -448,21 +476,20 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
                 </Field>
               )}
               {entity !== "agency" ? (
-                <Field label={individual ? "CID number" : "CID / licence number"} required={!offline} error={f("cid")} hint={!individual ? "CID or the number the organisation is registered under." : cidState === "loading" ? "Looking up the name…" : cidState === "found" ? "Name filled from the citizen registry." : cidState === "missing" ? "No registry record found. Enter the name by hand." : cidState === "unavailable" ? "Registry lookup is unavailable. Enter the name by hand." : "11 digits. The name is filled in automatically."}>
-                  <input required={!offline} inputMode={individual ? "numeric" : "text"} pattern={individual ? "\\d{11}" : undefined} maxLength={individual ? 11 : 20} placeholder={individual ? "11-digit CID" : "CID or licence number"} value={v.cid as string} onChange={onCid} autoComplete="off" />
+                <Field label={individual ? "CID number" : "CID / licence number"} error={f("cid")} hint={!individual ? "CID or the number the organisation is registered under." : cidState === "loading" ? "Looking up the name…" : cidState === "found" ? "Name filled from the citizen registry." : cidState === "missing" ? "No registry record found. Enter the name by hand." : cidState === "unavailable" ? "Registry lookup is unavailable. Enter the name by hand." : "11 digits. The name is filled in automatically."}>
+                  <input inputMode={individual ? "numeric" : "text"} pattern={individual ? "\\d{11}" : undefined} maxLength={individual ? 11 : 20} placeholder={individual ? "11-digit CID" : "CID or licence number"} value={v.cid as string} onChange={onCid} autoComplete="off" />
                 </Field>
               ) : (
                 <Field label="Agency name" required error={f("agency_name")}><input required maxLength={150} value={v.agency_name as string} onChange={set("agency_name")} /></Field>
               )}
-              <Field label={entity === "individual" ? "Full name" : entity === "agency" ? "Name of complainant (contact person)" : `Name of the ${entity}`} required error={f("complainant_name")}>
-                <input required readOnly={cidState === "found" && individual} placeholder={cidState === "loading" ? "Looking up…" : "Enter the name"} value={v.complainant_name as string} onChange={set("complainant_name")} onBlur={tidyName} autoComplete="name" />
+              <Field label={entity === "individual" ? "Full name" : entity === "agency" ? "Name of complainant (contact person)" : `Name of the ${entity}`} error={f("complainant_name")}>
+                <input readOnly={cidState === "found" && individual} placeholder={cidState === "loading" ? "Looking up…" : "Enter the name"} value={v.complainant_name as string} onChange={set("complainant_name")} onBlur={tidyName} autoComplete="name" />
               </Field>
               <Field label="Contact number" required={!offline} error={f("phone")} hint="8-digit Bhutan number"><input required={!offline} type="tel" pattern="(\+975)?\d{8}" autoComplete="tel" placeholder="17123456" value={v.phone as string} onChange={set("phone")} /></Field>
               <Field label="Email" error={f("email")} hint="Optional. Used for the acknowledgement and updates."><input type="email" autoComplete="email" placeholder="you@example.com" value={v.email as string} onChange={set("email")} /></Field>
             </div>
             {isMedia && (
               <>
-                <Field label="Present address" required error={f("present_address")}><textarea required rows={2} value={v.present_address as string} onChange={set("present_address")} /></Field>
                 <label className="on-behalf">
                   <input type="checkbox" aria-label="On others’ behalf" checked={v.on_behalf as boolean} onChange={check("on_behalf")} />
                   <span><strong>On others’ behalf</strong><small>{t("I am submitting this complaint on behalf of another person.", "The complainant is reporting on behalf of another person.")}</small></span>
@@ -526,6 +553,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
                 </div>
                 {extraQuestions}
                 <Field label="Complaint description" required error={f("description")} hint="Detailed description of the complaint."><textarea required rows={6} placeholder={t("Describe what happened and any steps you have already taken.", "Record what the complainant reported.")} value={v.description as string} onChange={set("description")} /></Field>
+                {whenField}
               </>
             )}
       <div className="supporting-documents">

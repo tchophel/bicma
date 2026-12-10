@@ -389,3 +389,15 @@
 .complaint-category-section .catpick-aside { align-self: stretch; display: flex; flex-direction: column; margin-top: calc(1.65 * .8125rem + 7px); }
 .complaint-category-section .catpick-aside .catpick-about { flex: 1; align-items: center; box-sizing: border-box; min-height: 48px; padding-block: 10px; }
 @media (max-width: 640px) { .complaint-category-section .catpick-aside { margin-top: 0; } }
+.complaint-form .when-pair { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; }
+@media (max-width: 420px) { .complaint-form .when-pair { grid-template-columns: minmax(0, 1fr); } }
+/* "Your complaint": the questions grouped into titled blocks */
+.complaint-details > .complaint-block { grid-column: 1 / -1; margin: 0 0 22px; padding: 18px 20px 8px; border: 1px solid #eaded0; border-radius: 16px; background: #fdfaf6; }
+.complaint-block-title { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 1rem; font-weight: 700; color: #513b29; }
+.complaint-block-title > span { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 10px; background: #fff0df; color: #a8440a; }
+.complaint-block-title small { margin-left: auto; font-size: .78rem; font-weight: 400; color: #806c5a; }
+.complaint-block-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
+.complaint-block-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.complaint-block-grid > * { min-width: 0; }
+.complaint-block-grid > .complaint-choice-field, .complaint-block-grid > .extra-questions, .complaint-block-grid > .field:has(textarea) { grid-column: 1 / -1; }
+@media (max-width: 800px) { .complaint-block-grid, .complaint-block-grid.three { grid-template-columns: minmax(0, 1fr); } .complaint-block-title small { display: none; } .complaint-details > .complaint-block { padding: 16px 14px 6px; } }
