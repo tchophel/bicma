@@ -17,7 +17,7 @@
 .ndi-steps img { vertical-align: middle; margin: 0 2px; }
 .ndi-video { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 200px; height: 40px; border: 2px solid #5AC994; border-radius: 20px; color: #5AC994; font-size: 16px; font-weight: 500; text-decoration: none; transition: background .15s, color .15s; }
 .ndi-video:hover { background: #5AC994; color: #fff; }
-.ndi-video:hover path { fill: #5AC994; }
+.ndi-video:hover img { filter: brightness(0) invert(1); }
 .ndi-download { margin: 0; color: #A1A0A0; font-size: 14px; }
 .ndi-download strong { color: #5AC994; font-weight: 700; }
 .ndi-stores { display: flex; gap: clamp(6px, 2vw, 14px); justify-content: center; flex-wrap: nowrap; margin-top: -20px; }
@@ -34,8 +34,8 @@
 @media (max-width: 480px) {
   .ndi-popup { border-radius: 20px; }
   .ndi-card { gap: 22px; padding: 26px 14px; }
-  /* Title and close button share one row: the title is a single line, left-aligned, as tall as the 40px button (which sits 10px from the card top) and stops short of it. */
-  .ndi-title { align-self: stretch; margin-top: -16px; padding-right: 40px; height: 40px; line-height: 40px; text-align: left; white-space: nowrap; font-size: min(18px, 4.6vw); }
+  /* Title and close button share one row: the title is a single line, centred, as tall as the 40px button (which sits 10px from the card top). Equal 40px padding each side keeps it centred and clear of the button. */
+  .ndi-title { align-self: stretch; margin-top: -16px; padding: 0 40px; height: 40px; line-height: 40px; text-align: center; white-space: nowrap; font-size: min(18px, 4.2vw); }
   .ndi-qr-frame { padding: 10px; }
   .ndi-qr-frame img { width: min(190px, 56vw); height: auto; aspect-ratio: 1; }
   .ndi-video { width: min(200px, 100%); }

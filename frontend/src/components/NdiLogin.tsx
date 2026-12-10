@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPhoneVolume } from "@fortawesome/free-solid-svg-icons";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
 import type { User } from "../types";
@@ -102,7 +100,7 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
     <>
       <button type="button" className="ndi-btn" onClick={begin} disabled={starting}>
         <img src="/ButtonNDILogo.svg" alt="" width={34} height={34} />
-        <span>Login with Bhutan NDI</span>
+        <span>Continue with Bhutan NDI</span>
       </button>
       <dialog ref={dialog} className="ndi-popup" aria-label="Login with Bhutan NDI"
         onCancel={(e) => { e.preventDefault(); close(); }}>
@@ -110,7 +108,7 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
           <div className="ndi-card">
             <button type="button" className="ndi-close" aria-label="Close" onClick={close}>×</button>
             {mobile
-              ? <Title>Login with <span>Bhutan NDI</span> Wallet</Title>
+              ? <Title>Continue with <span>Bhutan NDI</span> Wallet</Title>
               : <Title>Scan with <span>Bhutan NDI</span> Wallet</Title>}
             {(!start || start.resumed) && !message && <Loader label={start ? "Checking your sign-in" : "Preparing your sign-in"} />}
             {mobile && start && !start.resumed && !message && (
@@ -130,10 +128,10 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
             )}
             <ol className="ndi-steps">
               <li>Open Bhutan NDI Wallet on your phone</li>
-              <li>Tap the Scan button <img src="/ndi-scan.png" alt="" width={27} height={27} /> located on the menu bar and scan the QR code</li>
+              <li>Tap the Scan button <img src="/scaniconimg.svg" alt="" width={27} height={27} /> located on the menu bar and scan the QR code</li>
             </ol>
             <a className="ndi-video" href={VIDEO_GUIDE} target="_blank" rel="noreferrer">Watch video guide
-              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor" /><path d="M8 6.2v7.6l6-3.8z" fill="#f8f8f8" /></svg>
+              <img src="/PlayButton.svg" alt="" width={20} height={20} />
             </a>
             <p className="ndi-download">Don’t have the Bhutan NDI Wallet? <strong>Download Now!</strong></p>
             <div className="ndi-stores">
@@ -148,8 +146,8 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
             </div>
             <p className="ndi-support-title">Get Support</p>
             <p className="ndi-support">
-              <a href="mailto:ndifeedback@bhutanndi.bt"><svg width="18" height="18" fill="#5AC994" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z" /></svg>ndifeedback@bhutanndi.bt</a>
-              <a href="tel:1199"><FontAwesomeIcon icon={faPhoneVolume} color="#5AC994" fixedWidth />1199</a>
+              <a href="mailto:ndifeedback@bhutanndi.bt"><img src="/Mail.svg" alt="" width={20} height={13} />ndifeedback@bhutanndi.bt</a>
+              <a href="tel:1199"><img src="/Call.svg" alt="" width={24} height={24} />1199</a>
             </p>
           </div>
         )}

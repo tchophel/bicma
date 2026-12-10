@@ -46,7 +46,7 @@
 .login-or { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--c-muted); font-size: .85rem; }
 .login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--c-border); }
 .ndi-btn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 330px; height: 50px; margin: 0 auto; padding: 0 16px;
-  background: #124143; color: #fff; border: 1px solid #124143; border-radius: 8px; cursor: pointer;
+  background: #124143; color: #fff; border: 1px solid #124143; border-radius: 25px; cursor: pointer;
   font-family: "Inter", system-ui, sans-serif; font-size: 1rem; font-weight: 600; transition: transform .15s, box-shadow .15s; }
 .ndi-btn img { flex-shrink: 0; }
 .ndi-btn:hover, .ndi-btn:focus-visible { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(18, 65, 67, .35); }
