@@ -47,3 +47,5 @@
   .ndi-stores { margin-top: -12px; }  /* 22px card gap - 12px = 10px under the download line, as on desktop */
 }
 @media (max-width: 340px) { .ndi-store { font-size: 11px; } }
+
+.ndi-note { margin: 0 0 0.75rem; font-size: 0.85rem; line-height: 1.4; text-align: center; color: #555; }

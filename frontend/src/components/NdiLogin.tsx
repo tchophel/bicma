@@ -16,6 +16,9 @@ const APP_STORE = "https://apps.apple.com/us/search?term=Bhutan%20NDI";
 const PENDING = "ndi-pending"; // {threadId, until}: lets the page pick the sign-in up again after the phone's browser was paused or reloaded while the wallet was open
 const isMobile = () => typeof window !== "undefined" && window.matchMedia("(max-width: 700px), (pointer: coarse)").matches;
 
+// iPhone browsers other than Safari (Chrome, Firefox, Edge, Opera): the wallet reopens the return link in Safari, which did not start the sign-in.
+const iosOtherBrowser = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent) && /CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent);
+
 const Title = ({ children }: { children: ReactNode }) => <h2 className="ndi-title">{children}</h2>;
 
 /** Bhutan NDI sign-in (follows "Bhutan NDI UI Specifications v3"): shows a QR code (and a wallet deep link), then polls until the wallet result arrives. */
@@ -113,6 +116,7 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
             {(!start || start.resumed) && !message && <Loader label={start ? "Checking your sign-in" : "Preparing your sign-in"} />}
             {mobile && start && !start.resumed && !message && (
               <>
+                {iosOtherBrowser() && <p className="ndi-note">On iPhone, open this page in Safari to sign in with Bhutan NDI, or approve in the wallet and come back to this tab.</p>}
                 <a className="ndi-open" href={start.deepLinkURL}>Open Bhutan NDI Wallet</a>
                 <div className="ndi-or" aria-hidden="true"><span>OR</span></div>
               </>
