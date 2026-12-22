@@ -17,7 +17,7 @@ const PENDING = "ndi-pending"; // {threadId, until}: lets the page pick the sign
 const isMobile = () => typeof window !== "undefined" && window.matchMedia("(max-width: 700px), (pointer: coarse)").matches;
 
 // iPhone browsers other than Safari (Chrome, Firefox, Edge, Opera): the wallet reopens the return link in Safari, which did not start the sign-in.
-const iosOtherBrowser = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent) && /CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent);
+const iosOtherBrowser = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent) && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(navigator.userAgent);
 
 const Title = ({ children }: { children: ReactNode }) => <h2 className="ndi-title">{children}</h2>;
 

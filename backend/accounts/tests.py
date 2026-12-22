@@ -172,8 +172,44 @@ class NdiSignInTests(TestCase):
         from django.test import Client
         other = Client()
         self.assertEqual(other.get("/api/auth/ndi/status/", {"threadId": THREAD}).status_code, 404)
-        self.assertEqual(other.post("/api/auth/ndi/return/", {"response_code": "c"}, content_type="application/json").status_code, 404)
+        with mock.patch.object(ndi, "proof_result", return_value=(410, {})):
+            self.assertEqual(other.post("/api/auth/ndi/return/", {"response_code": "c"}, content_type="application/json").status_code, 404)
         self.assertNotIn("_auth_user_id", other.session)
+
+    # --- the wallet returns to a browser that did not start the sign-in (iPhone Safari) ---
+    def other_browser_return(self, result=(200, {"status": "completed", "threadId": THREAD}), presentation=(200, OK)):
+        from django.test import Client
+        other = Client()
+        with mock.patch.object(ndi, "proof_result", return_value=result), mock.patch.object(ndi, "presentation", return_value=presentation):
+            r = other.post("/api/auth/ndi/return/", {"response_code": "c"}, content_type="application/json")
+        self.assertNotIn("_auth_user_id", other.session)
+        return other, r
+
+    def test_other_browser_is_told_there_is_no_account(self):
+        self.start()
+        User.objects.filter(pk=self.user.pk).update(is_active=False)
+        other, r = self.other_browser_return()
+        self.assertEqual(r.json()["status"], "no_account")
+        self.assertIn("No active BICMA account", r.json()["detail"])
+        self.assertTrue(r.json()["elsewhere"])
+        self.assertEqual(self.status()["status"], "no_account")  # the browser that started it still gets its answer
+
+    def test_other_browser_with_an_account_is_sent_back_and_not_signed_in(self):
+        self.start()
+        other, r = self.other_browser_return()
+        self.assertEqual(r.json()["status"], "elsewhere")
+        self.assertEqual(other.get("/api/auth/ndi/status/").status_code, 404)
+        self.assertEqual(self.status()["status"], "verified")
+        self.assertTrue(self.logged_in())
+
+    def test_other_browser_waits_without_reusing_the_code(self):
+        self.start()
+        User.objects.filter(pk=self.user.pk).update(is_active=False)
+        other, r = self.other_browser_return(presentation=(409, {"data": {"status": "verifying"}}))
+        self.assertEqual(r.json()["status"], "pending")
+        with mock.patch.object(ndi, "proof_result", return_value=(410, {})), mock.patch.object(ndi, "presentation", return_value=(200, OK)):
+            r = other.post("/api/auth/ndi/return/", {"response_code": "c"}, content_type="application/json")
+        self.assertEqual(r.json()["status"], "no_account")
 
     def test_result_is_bound_to_the_session_thread(self):
         self.start("thread-A")

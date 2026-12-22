@@ -481,6 +481,9 @@ class DivisionListView(APIView):
         return Response(DivisionSerializer(Division.objects.filter(is_active=True), many=True).data)
 
 
+NDI_NO_ACCOUNT = "No active BICMA account is registered for this NDI Employee ID. Contact your Administrator."
+
+
 class NdiStartView(APIView):
     """Bhutan NDI sign-in, step 1: create a proof request and return the QR code and wallet deep link.
     The thread id is remembered in this browser's session so only this browser can complete the sign-in."""
@@ -561,7 +564,7 @@ class NdiReturnView(APIView):
         thread_id = request.session.get("ndi_thread", "")  # the thread this browser started; the code must belong to it
         rec = NdiVerification.objects.filter(pk=thread_id).first() if thread_id else None
         if rec is None:
-            return Response({"detail": "Unknown sign-in request."}, status=status.HTTP_404_NOT_FOUND)
+            return self._elsewhere(request, str(request.data.get("response_code", "")).strip()[:200])
         if rec.status != "pending":  # the webhook got there first
             return Response({"status": "stored" if rec.status == "verified" else rec.status})
         code = str(request.data.get("response_code", "")).strip()[:200]
@@ -570,6 +573,44 @@ class NdiReturnView(APIView):
         except ndi.NDIError:
             outcome = "pending"  # NDI not reachable just now: the page asks again, and the webhook may still arrive
         return Response({"status": outcome})
+
+    def _elsewhere(self, request, code):
+        """The wallet returned to a browser that did not start the sign-in (on iPhone it opens Safari). The one-time code
+        says which request it was, so this browser can be told the outcome. It is never signed in and nothing is consumed."""
+        from datetime import timedelta
+        from core import ndi, ndi_result
+        from core.models import NdiVerification
+
+        def answer(state, detail=""):
+            return Response({"status": state, "detail": detail, "elsewhere": True})
+
+        thread_id = request.session.get("ndi_elsewhere", "")  # the code works once: keep what it named for the next poll
+        try:
+            if not thread_id and code:
+                http, body = ndi.proof_result(code)
+                if http == 503 or (http == 200 and body.get("status") == "pending"):
+                    return answer("pending")
+                thread_id = str(body.get("threadId") or "")[:64] if http == 200 else ""
+            rec = NdiVerification.objects.filter(pk=thread_id).first() if thread_id else None
+            if rec is None or timezone.now() - rec.created_at > timedelta(seconds=settings.NDI["PROOF_TTL_SECONDS"]):
+                return Response({"detail": "Unknown sign-in request."}, status=status.HTTP_404_NOT_FOUND)
+            request.session["ndi_elsewhere"] = thread_id
+            if rec.status == "pending":
+                http, body = ndi.presentation(thread_id)
+                if http == 200:
+                    ndi_result.persist(thread_id, body)
+                    ndi.unsubscribe_webhook(thread_id)
+                    rec.refresh_from_db()
+        except ndi.NDIError:
+            return answer("pending")
+        if rec.status == "pending":
+            return answer("pending")
+        request.session.pop("ndi_elsewhere", None)
+        if rec.status == "failed":
+            return answer("failed", "The request was declined in the NDI wallet.")
+        if rec.cid and User.objects.filter(employee_id=rec.cid, is_active=True).exists():
+            return answer("elsewhere")
+        return answer("no_account", NDI_NO_ACCOUNT)
 
 
 class NdiStatusView(APIView):
@@ -600,7 +641,7 @@ class NdiStatusView(APIView):
             from core.utils import mask_id
             audit.log(request, "auth.login_failed", detail={"method": "ndi", "reason": "no active account for this Employee ID",
                                                             "wallet_employee_id": mask_id(rec.cid), "wallet_id_length": len(rec.cid or "")})
-            return Response({"status": "no_account", "detail": "No active BICMA account is registered for this NDI Employee ID. Contact your Administrator."})
+            return Response({"status": "no_account", "detail": NDI_NO_ACCOUNT})
         if settings.NDI.get("REQUIRE_DATES", True):
             # the wallet's Date of Birth and Date of Appointment must be the ones on the account (compared only where the account has them)
             wrong = [name for name, mine, theirs in (("Date of Birth", user.date_of_birth, rec.birth_date), ("Date of Appointment", user.date_of_appointment, rec.appointment_date))

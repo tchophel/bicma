@@ -44,8 +44,15 @@ function NdiReturnInner() {
         if (code.current) {  // a fresh browser (e.g. Safari after starting in Chrome) has no CSRF cookie yet
           if (!document.cookie.includes("csrftoken=")) await ensureCsrf();
           // ask the backend to confirm the proof with NDI and fetch the verified result
-          const c = await api<{ status: string }>("/auth/ndi/return/", { json: { response_code: code.current } });
+          const c = await api<{ status: Poll["status"] | "stored" | "unknown" | "elsewhere"; detail?: string; elsewhere?: boolean }>("/auth/ndi/return/", { json: { response_code: code.current } });
           if (!alive) return;
+          if (c.elsewhere) {  // this browser did not start the sign-in (iPhone Safari): show the outcome, never sign in here
+            if (c.status === "pending") { if (Date.now() > until) setMessage(BACK_HINT); else window.setTimeout(poll, 2000); return; }
+            code.current = "";
+            setMessage(c.detail || BACK_HINT);
+            if (c.status !== "elsewhere") void ndiAlert(c.status as Poll["status"], c.detail);
+            return;
+          }
           if (c.status !== "pending") code.current = "";  // the code is single-use: only repeat while NDI says it is not finished
           if (c.status === "mismatch" || c.status === "unknown") { sessionStorage.removeItem("ndi-pending"); setMessage("This return does not match the sign-in you started. Please start again from the sign-in page."); return; }
         }
