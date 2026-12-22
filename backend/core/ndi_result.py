@@ -59,10 +59,8 @@ def _find_attr(obj, name):
 
 
 def _is_validated(payload):
-    blob = json.dumps(payload).lower()
-    if any(s in blob for s in ("proofvalidated", "presentation_acked", '"verified":true', '"verified": true', 'verification_result":"true"')):
-        return True
-    return str(payload.get("verification_result", "")).lower() in ("proofvalidated", "true", "verified")
+    """Only NDI's own success result: anything else, whatever words it contains, is not a sign-in."""
+    return payload.get("type") == "present-proof/presentation-result" and payload.get("verification_result") == "ProofValidated"
 
 
 def normalize_payload(payload):

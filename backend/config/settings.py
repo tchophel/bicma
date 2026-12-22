@@ -163,7 +163,7 @@ EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "BICMA <noreply@example.org>")
 
 
-# Bhutan NDI (National Digital Identity) staff sign-in: proof request + QR, result delivered to our webhook. See core/ndi.py.
+# Bhutan NDI (National Digital Identity) staff sign-in: NDI hosted page, result delivered to our webhook. See core/ndi.py.
 # The client id / secret and the webhook token are secrets: set them in .env, never in the code.
 NDI = {
     # Webhook delivery: NDI POSTs results to WEBHOOK_URL with "Authorization: <WEBHOOK_TOKEN>"
@@ -179,7 +179,7 @@ NDI = {
                                     or "https://schema.ngotag.com/schemas/bd7094f3-abda-406e-a1c4-d2de7ad9cc3d"),
     "SCHEMA_NAME": (os.environ.get("NDI_SCHEMA_NAME") or "Employee ID"),  # exact schema name of the credential holding the attributes below
     "LOGIN_ATTRIBUTES": ["EID", "Date of Birth", "Date of Appointment"],
-    # Where the wallet sends the user back after they share the proof (same-device sign-in). Blank turns it off.
+    # Where NDI sends the user back after sign-in. Must be registered with NDI; blank turns NDI sign-in off.
     "REDIRECT_URI": (os.environ.get("NDI_REDIRECT_URI") or (FRONTEND_URL.rstrip("/") + "/ndi/return" if not FRONTEND_URL.startswith("http://localhost") else "")),
     "PROOF_TTL_SECONDS": int((os.environ.get("NDI_PROOF_TTL_SECONDS") or "300")),
     # 1 = the Date of Birth and Date of Appointment in the wallet must match the ones on the account (when the account has them)

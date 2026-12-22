@@ -1,18 +1,16 @@
 """Bhutan NDI (National Digital Identity) verifier client, used for staff sign-in.
 
     1. authenticate()         -> short-lived bearer token (cached)
-    2. create_proof_request() -> {thread_id, deep_link_url, proof_url}
-    3. the staff member scans the QR (or opens the deep link) in the NDI wallet and shares their Foundational ID
+    2. create_proof_request() -> {thread_id, hosted_page_url}; the browser is sent to that NDI hosted page
+    3. the page shows the QR code (or the wallet button); the staff member shares their credential and is sent back to /ndi/return
     4. the result is POSTed to our webhook (accounts.views.NdiWebhookView) and written to NdiVerification (core/ndi_result.py)
     5. the sign-in view matches the disclosed CID to an active user
 
 Endpoints and credentials come from settings.NDI (environment variables).
 """
-import base64
 import logging
 import threading
 import time
-from pathlib import Path
 
 import requests
 from django.conf import settings
@@ -21,8 +19,6 @@ from . import logs
 
 log = logging.getLogger(__name__)
 _TIMEOUT = 20
-# QRlogo.svg from the NDI UI pack, rendered to PNG once; drawn on the QR as supplied (no extra backing or border).
-_LOGO = Path(__file__).resolve().parent / "assets" / "qr-logo.png"
 
 
 class NDIError(Exception):
@@ -147,31 +143,22 @@ def _proof_attributes():
 
 
 def create_proof_request(proof_name="Sign in to BICMA CMS"):
-    """Ask NDI for a proof request. Returns {thread_id, deep_link_url, proof_url}."""
-    payload = {"proofName": proof_name, "purpose": "login", "proofAttributes": _proof_attributes()}
-    if settings.NDI.get("REDIRECT_URI"):
-        payload["redirectUri"] = settings.NDI["REDIRECT_URI"]  # the wallet reopens this page, with response_code added, after the user shares
-    url = f"{settings.NDI['API_HOST']}/verifier/v1/proof-request"
-
-    def post(tok):
-        return _call("POST", url, json=payload, headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
-
-    resp = post(authenticate())
-    if resp.status_code in (401, 403):  # token went stale: refresh once
-        resp = post(authenticate(force=True))
-    if resp.status_code == 400 and "redirectUri" in payload:
-        # NDI has not registered this return address for the organisation (yet): sign in with the QR code instead
-        log.warning("NDI refused redirectUri %s (%s); retrying without it", payload["redirectUri"], resp.text[:200])
-        payload.pop("redirectUri")
-        resp = post(authenticate())
+    """Ask NDI for a proof request. Returns {thread_id, hosted_page_url}."""
+    redirect_uri = settings.NDI.get("REDIRECT_URI")
+    if not redirect_uri:  # the hosted page has to know where to send the user back
+        raise NotConfigured("Bhutan NDI sign-in is not set up yet.")
+    resp = _authed_post("/verifier/v1/proof-request", {"proofName": proof_name, "purpose": "login",
+                                                       "proofAttributes": _proof_attributes(), "redirectUri": redirect_uri})
     if resp.status_code not in (200, 201):
+        log.warning("NDI proof request failed (%s): %s", resp.status_code, resp.text[:200])  # 400 = return address not registered
         raise NDIError(f"NDI proof request failed ({resp.status_code})")
     data = (resp.json() or {}).get("data") or {}
     if not data.get("proofRequestThreadId"):
         raise NDIError("NDI proof request response had no thread id")
-    if "redirectUri" in payload and "returnUrl" not in data.get("deepLinkURL", ""):
-        log.warning("NDI deepLinkURL has no returnUrl: the auto-redirect is not set up for this request, the webhook result is used")
-    return {"thread_id": data["proofRequestThreadId"], "deep_link_url": data.get("deepLinkURL", ""), "proof_url": data.get("proofRequestURL", "")}
+    url = str(data.get("hostedPageUrl") or "")
+    if not url.startswith("https://"):
+        raise NDIError("NDI proof request response had no hosted page")
+    return {"thread_id": data["proofRequestThreadId"], "hosted_page_url": url}
 
 
 def _json(resp):
@@ -202,55 +189,3 @@ def presentation(thread_id):
     if resp.status_code in (401, 403):  # token went stale: refresh once
         resp = get(authenticate(force=True))
     return resp.status_code, _json(resp)
-
-
-def _logo_image(n, with_logo):
-    """Embedded NDI emblem centred in the QR, as an SVG <image> element (empty when unavailable)."""
-    if not (with_logo and _LOGO.exists()):
-        return ""
-    size = n / 4
-    logo = base64.b64encode(_LOGO.read_bytes()).decode("ascii")
-    return (f'<image x="{(n - size) / 2}" y="{(n - size) / 2}" width="{size}" height="{size}" '
-            f'shape-rendering="auto" href="data:image/png;base64,{logo}"/>')
-
-
-def qr_data_url(content, with_logo=True):
-    """QR code as an SVG data: URL (sharp at any size), with the NDI emblem in the centre when available."""
-    import qrcode
-    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, border=2)
-    qr.add_data(content)
-    qr.make(fit=True)
-    matrix = qr.get_matrix()  # includes the quiet-zone border
-    n = len(matrix)
-    border = qr.border
-    eyes = [(border, border), (n - border - 7, border), (border, n - border - 7)]  # the three corner squares, drawn rounded below
-
-    def in_eye(x, y):
-        return any(ex <= x < ex + 7 and ey <= y < ey + 7 for ex, ey in eyes)
-
-    def rounded(x, y, size, r):
-        return (f"M{x + r} {y}h{size - 2 * r}a{r} {r} 0 0 1 {r} {r}v{size - 2 * r}a{r} {r} 0 0 1 -{r} {r}"
-                f"h-{size - 2 * r}a{r} {r} 0 0 1 -{r} -{r}v-{size - 2 * r}a{r} {r} 0 0 1 {r} -{r}z")
-
-    eye_path = "".join(  # ring (7x7 with a 5x5 hole, even-odd) plus the 3x3 centre
-        rounded(ex, ey, 7, 1.5) + rounded(ex + 1, ey + 1, 5, .6) + rounded(ex + 2, ey + 2, 3, .5) for ex, ey in eyes)
-    path = []
-    for y, row in enumerate(matrix):  # one horizontal run per stretch of dark modules
-        x = 0
-        while x < n:
-            if row[x] and not in_eye(x, y):
-                start = x
-                while x < n and row[x] and not in_eye(x, y):
-                    x += 1
-                path.append(f"M{start} {y}h{x - start}v1h-{x - start}z")
-            else:
-                x += 1
-    parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}">',
-        f'<rect width="{n}" height="{n}" fill="#fff"/>',
-        f'<path fill="#000" shape-rendering="crispEdges" d="{"".join(path)}"/>',
-        f'<path fill="#000" fill-rule="evenodd" d="{eye_path}"/>',
-    ]
-    parts.append(_logo_image(n, with_logo))
-    parts.append("</svg>")
-    return "data:image/svg+xml;base64," + base64.b64encode("".join(parts).encode()).decode("ascii")

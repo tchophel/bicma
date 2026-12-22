@@ -485,7 +485,7 @@ NDI_NO_ACCOUNT = "No active BICMA account is registered for this NDI Employee ID
 
 
 class NdiStartView(APIView):
-    """Bhutan NDI sign-in, step 1: create a proof request and return the QR code and wallet deep link.
+    """Bhutan NDI sign-in, step 1: create a proof request and return the address of NDI's hosted verification page.
     The thread id is remembered in this browser's session so only this browser can complete the sign-in."""
 
     authentication_classes = [CsrfOnlyAuthentication]
@@ -503,18 +503,12 @@ class NdiStartView(APIView):
             return Response({"detail": "Bhutan NDI rejected this portal’s authentication request. Please contact the administrator to check the NDI credentials and environment. You can sign in with your email and password."}, status=status.HTTP_502_BAD_GATEWAY)
         except ndi.NDIError:
             return Response({"detail": "Bhutan NDI is temporarily unavailable. Sign in with your email and password."}, status=status.HTTP_502_BAD_GATEWAY)
-        rec = NdiVerification.objects.create(thread_id=pr["thread_id"], deep_link_url=pr["deep_link_url"], proof_url=pr["proof_url"])
+        rec = NdiVerification.objects.create(thread_id=pr["thread_id"])
         ndi.subscribe_webhook(rec.thread_id)
         request.session["ndi_thread"] = rec.thread_id
-        request.session["ndi_remember_me"] = request.data.get("remember_me") is True
-        qr = ""
-        if rec.proof_url:
-            try:
-                qr = ndi.qr_data_url(rec.proof_url)
-            except Exception:
-                qr = ""
-        return Response({"threadId": rec.thread_id, "deepLinkURL": rec.deep_link_url, "qr": qr,
-                         "expiresIn": settings.NDI["PROOF_TTL_SECONDS"]}, status=status.HTTP_201_CREATED)
+        if "remember_me" in request.data:  # the return page starts again without it: keep what was chosen on the sign-in page
+            request.session["ndi_remember_me"] = request.data["remember_me"] is True
+        return Response({"hostedPageUrl": pr["hosted_page_url"]}, status=status.HTTP_201_CREATED)
 
     def post(self, request):
         return self._start(request)
@@ -550,8 +544,8 @@ class NdiWebhookView(APIView):
 
 
 class NdiReturnView(APIView):
-    """Bhutan NDI deep-link auto-redirect: the wallet reopened our return page with a one-time response_code. The page posts it
-    here; the backend asks NDI whether the proof finished and fetches the verified result (the outcome is never decided in
+    """Return from the NDI hosted page (or the wallet) with a one-time response_code, or with none after an error return. The
+    page posts it here; the backend asks NDI whether the proof finished and fetches the verified result (the outcome is never decided in
     the browser). The sign-in itself is then completed by NdiStatusView, exactly as for the QR code and webhook."""
 
     authentication_classes = [CsrfOnlyAuthentication]

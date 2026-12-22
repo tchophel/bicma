@@ -8,7 +8,6 @@ reportlab>=4.2
 gunicorn>=27.0
 Pillow>=13.0
 requests>=2.34
-qrcode>=8.0
 cryptography>=50,<51
 certifi>=2026.11.20
 idna>=3.20
