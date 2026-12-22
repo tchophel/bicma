@@ -49,3 +49,4 @@
 @media (max-width: 340px) { .ndi-store { font-size: 11px; } }
 
 .ndi-note { margin: 0 0 0.75rem; font-size: 0.85rem; line-height: 1.4; text-align: center; color: #555; }
+.ndi-popup:focus { outline: none; }

@@ -87,7 +87,7 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
   useEffect(() => {
     const d = dialog.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) { d.showModal(); d.focus(); }  // not the × button: Safari would ring it as soon as the pop-up opens
     if (!open && d.open) d.close();
   }, [open]);
   const closeRef = useRef(close); closeRef.current = close;
@@ -105,7 +105,7 @@ export function NdiLogin({ onError, rememberMe = false }: { onError: (message: s
         <img src="/ButtonNDILogo.svg" alt="" width={34} height={34} />
         <span>Continue with Bhutan NDI</span>
       </button>
-      <dialog ref={dialog} className="ndi-popup" aria-label="Login with Bhutan NDI"
+      <dialog ref={dialog} tabIndex={-1} className="ndi-popup" aria-label="Login with Bhutan NDI"
         onCancel={(e) => { e.preventDefault(); close(); }}>
         {open && (
           <div className="ndi-card">
