@@ -10,7 +10,7 @@ interface Poll { status: "pending" | "verified" | "failed" | "expired" | "no_acc
 
 /** Where the Bhutan NDI wallet sends the user back after they share their proof (same-device sign-in).
  *  The thread id is the one this browser's session remembers, so the page only has to ask the server and wait for the result. */
-const BACK_HINT = "If you approved the sign-in in your Bhutan NDI wallet, go back to the browser you started from (for example Chrome) and you will be signed in there.";
+const BACK_HINT = "If you have a BICMA account, go back to the browser you started the sign-in from (for example Chrome) and you will be signed in there. If you do not have an account, contact your Administrator.";
 
 /** Never leave the return page blank: if anything in it throws, show the same hint instead. */
 class ReturnGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -57,7 +57,7 @@ function NdiReturnInner() {
         try { const me = await api<User>("/auth/me/"); if (alive && me) { sessionStorage.removeItem("ndi-pending"); await acceptUser(me); navigate("/staff", { replace: true }); return; } } catch { /* not signed in */ }
         if (!alive) return;
         const m = (x as ApiError).message || "";
-        setMessage(!m || m === "Unknown sign-in request." ? `This browser did not start the sign-in. ${BACK_HINT} Otherwise, start again from the sign-in page.` : m);
+        setMessage(!m || m === "Unknown sign-in request." ? `This browser did not start the sign-in. ${BACK_HINT}` : m);
         return;
       }
       if (Date.now() > until) { setMessage("This sign-in request has expired."); return; }
