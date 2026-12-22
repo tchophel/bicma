@@ -169,7 +169,49 @@ def create_proof_request(proof_name="Sign in to BICMA CMS"):
     data = (resp.json() or {}).get("data") or {}
     if not data.get("proofRequestThreadId"):
         raise NDIError("NDI proof request response had no thread id")
+    if "redirectUri" in payload and "returnUrl" not in data.get("deepLinkURL", ""):
+        log.warning("NDI deepLinkURL has no returnUrl: the auto-redirect is not set up for this request, the webhook result is used")
     return {"thread_id": data["proofRequestThreadId"], "deep_link_url": data.get("deepLinkURL", ""), "proof_url": data.get("proofRequestURL", "")}
+
+
+def _json(resp):
+    try:
+        body = resp.json()
+        return body if isinstance(body, dict) else {}
+    except ValueError:
+        return {}
+
+
+def proof_result(response_code):
+    """Deep-link auto-redirect: GET /verifier/v1/proof-result?response_code=... (no token). It only says whether the proof
+    finished (pending / completed / failed); it never carries attributes or says whether the proof was accepted.
+    Returns (http status, body). 410 = the code is unknown, expired or already used; 503 = temporary."""
+    resp = _call("GET", f"{settings.NDI['API_HOST']}/verifier/v1/proof-result", params={"response_code": response_code}, headers={"accept": "application/json"})
+    return resp.status_code, _json(resp)
+
+
+def presentation(thread_id):
+    """GET /verifier/v1/proof-request/{threadId}/presentation: the shared attributes if accepted, present-proof/rejected otherwise.
+    Safe to repeat and needs no response code. Returns (http status, body); 409 = still being checked, 404 = unknown thread."""
+    url = f"{settings.NDI['API_HOST']}/verifier/v1/proof-request/{thread_id}/presentation"
+
+    def get(tok):
+        return _call("GET", url, headers={"accept": "application/json", "Authorization": f"Bearer {tok}"})
+
+    resp = get(authenticate())
+    if resp.status_code in (401, 403):  # token went stale: refresh once
+        resp = get(authenticate(force=True))
+    return resp.status_code, _json(resp)
+
+
+def _logo_image(n, with_logo):
+    """Embedded NDI emblem centred in the QR, as an SVG <image> element (empty when unavailable)."""
+    if not (with_logo and _LOGO.exists()):
+        return ""
+    size = n / 4
+    logo = base64.b64encode(_LOGO.read_bytes()).decode("ascii")
+    return (f'<image x="{(n - size) / 2}" y="{(n - size) / 2}" width="{size}" height="{size}" '
+            f'shape-rendering="auto" href="data:image/png;base64,{logo}"/>')
 
 
 def qr_data_url(content, with_logo=True):
@@ -209,12 +251,6 @@ def qr_data_url(content, with_logo=True):
         f'<path fill="#000" shape-rendering="crispEdges" d="{"".join(path)}"/>',
         f'<path fill="#000" fill-rule="evenodd" d="{eye_path}"/>',
     ]
-    if with_logo and _LOGO.exists():
-        size = n / 4
-        logo = base64.b64encode(_LOGO.read_bytes()).decode("ascii")
-        parts.append(
-            f'<image x="{(n - size) / 2}" y="{(n - size) / 2}" width="{size}" height="{size}" '
-            f'shape-rendering="auto" href="data:image/png;base64,{logo}"/>'
-        )
+    parts.append(_logo_image(n, with_logo))
     parts.append("</svg>")
     return "data:image/svg+xml;base64," + base64.b64encode("".join(parts).encode()).decode("ascii")

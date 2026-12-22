@@ -16,6 +16,7 @@ urlpatterns = [
     path("auth/ndi/start/", views.NdiStartView.as_view()),
     path("auth/ndi/webhook/", views.NdiWebhookView.as_view()),
     path("auth/ndi/status/", views.NdiStatusView.as_view()),
+    path("auth/ndi/return/", views.NdiReturnView.as_view()),
     path("auth/google/", views.GoogleConfigView.as_view()),
     path("auth/google/start/", views.GoogleStartView.as_view()),
     path("auth/google/callback/", views.GoogleCallbackView.as_view()),

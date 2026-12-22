@@ -70,7 +70,7 @@ export function UploadDocuments({ c, onDone, heading = false }: { c: ComplaintDe
 /** Sidebar box on the case page: every document on the case. */
 export function Documents({ c, onDone }: { c: ComplaintDetail; onDone: () => void }) {
   const p = c.permissions;
-  const hasAssignmentTab = p.triage || p.assign || p.refer || p.not_in_mandate;  // where the upload form lives for those users
+  const hasAssignmentTab = p.triage || p.assign || p.refer || p.not_in_mandate || p.approve;  // where the upload form lives for those users
   return (
     <section className="card" aria-label="Documents">
       <PanelTitle icon="complaint">Documents</PanelTitle>

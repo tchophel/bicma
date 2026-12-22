@@ -26,6 +26,14 @@ export function Reports() {
   const [drill, setDrill] = useState<Drill | null>(null);
   const [generated, setGenerated] = useState({ key: "summary", query: "" });
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  // Division picked: the Category list shows only that division's categories (default, urban or rural division). Changing the division clears a category that no longer fits.
+  const inDivision = (c: { default_division: string | null; urban_division: string | null; rural_division: string | null }) => [c.default_division, c.urban_division, c.rural_division].includes(f.division);
+  const categories = (meta?.categories ?? []).filter((c) => !f.division || inDivision(c));
+  const pickDivision = (e: { target: { value: string } }) => {
+    const division = e.target.value;
+    const keep = !f.category || !division || (meta?.categories ?? []).some((c) => c.id === f.category && [c.default_division, c.urban_division, c.rural_division].includes(division));
+    setF({ ...f, division, category: keep ? f.category ?? "" : "" });
+  };
   const query = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   useEffect(() => {
     let active = true;
@@ -53,8 +61,8 @@ export function Reports() {
         <fieldset className="report-builder-fields">
         <div className="report-filter-heading"><h3><Icon name="search" size={17} />Refine results</h3><span>Optional · Leave as All to include everything</span></div>
         <div className="report-secondary-fields">
-        <label><span>Division</span><select onChange={set("division")}><option value="">All</option>{meta?.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-        <label><span>Category</span><select onChange={set("category")}><option value="">All</option>{meta?.categories.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <label><span>Division</span><select value={f.division ?? ""} onChange={pickDivision}><option value="">All</option>{meta?.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <label><span>Category</span><select value={f.category ?? ""} onChange={set("category")}><option value="">All</option>{categories.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label><span>Provider type</span><select onChange={set("provider_type")}><option value="">All</option>{meta?.provider_types.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label><span>Provider</span><select onChange={set("provider")}><option value="">All</option>{meta?.providers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label><span>Dzongkhag</span><select onChange={set("dzongkhag")}><option value="">All</option>{meta?.dzongkhags.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>

@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, uploadWithProgress } from "../api";
 import { useList } from "../useList";
 import type { ComplaintDetail, Meta } from "../types";
 import { Field, PanelTitle } from "./ui";
@@ -8,8 +8,9 @@ import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 import { Modal } from "./Modal";
 import { SimilarComplaints } from "./SimilarComplaints";
-import { FileLink } from "./FileLink";
 import { UploadDocuments } from "./Documents";
+import { ScanBadge, useFileScan } from "./FileScan";
+import { humanKb } from "./ui";
 import { EmailChips } from "./EmailChips";
 import { focusOnMount } from "./focus";
 
@@ -252,6 +253,29 @@ function Approval({ c, onDone }: { c: ComplaintDetail; onDone: () => void }) {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [decision, setDecision] = useState<"approve" | "supervisor" | "return">("approve");
+  const limits = useList<Meta>("/meta/").data?.limits;
+  const [files, setFiles] = useState<File[]>([]);
+  const [vis, setVis] = useState("internal");
+  const [upErr, setUpErr] = useState("");
+  const scan = useFileScan(files);
+  const [uploading, setUploading] = useState(false);
+  const attachBlocked = scan.blocked || scan.scanning || uploading;
+  const canAttach = p.note || p.message;
+  /** Attached files are saved first, then the decision is made; if the upload fails, the decision is not made. */
+  async function decide(name: string, body: Record<string, unknown>) {
+    if (attachBlocked) return;
+    setUpErr("");
+    if (files.length) {
+      setUploading(true);
+      const fd = new FormData();
+      files.forEach((x) => fd.append("files", x));
+      fd.append("visibility", p.message ? vis : "internal");
+      try { await uploadWithProgress(`/complaints/${c.id}/upload/`, fd, () => {}); setFiles([]); }
+      catch (x) { setUpErr((x as ApiError).message); return; }
+      finally { setUploading(false); }
+    }
+    await run(name, body);
+  }
   return (
     <Block icon="check" title={p.reopen ? "Closed case" : "Division Head decision"}>
       <Err e={err} />
@@ -263,24 +287,35 @@ function Approval({ c, onDone }: { c: ComplaintDetail; onDone: () => void }) {
             {p.send_to_management && <button type="button" className="case-decision-supervisor" aria-pressed={decision === "supervisor"} disabled={busy} onClick={() => setDecision("supervisor")}><Icon name="send" size={23} /><strong>Send to Supervisor</strong><small>Request the Supervisor’s approval</small></button>}
             {p.reject && <button type="button" className="case-decision-return" aria-pressed={decision === "return"} disabled={busy} onClick={() => setDecision("return")}><Icon name="refresh" size={23} /><strong>Return to officer</strong><small>Ask the officer for further work</small></button>}
           </div>
+          {canAttach && (
+            <div className="decision-attach">
+              {upErr && <p className="error" role="alert">{upErr}</p>}
+              <label className="field"><span>Attach documents (optional)</span>
+                <input type="file" multiple disabled={busy} accept={limits?.allowed_extensions.map((x) => `.${x}`).join(",")} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+                <small>Saved with your decision. Up to {limits ? `${limits.upload_max_files} files of ${humanKb(limits.upload_max_kb)} each` : "the allowed number of files"}.</small></label>
+              {p.message && files.length > 0 && <label className="field"><span>Who can see them</span>
+                <select value={vis} onChange={(e) => setVis(e.target.value)}><option value="internal">Internal only</option><option value="public">Shared with the complainant</option></select></label>}
+              {files.length > 0 && <ul className="upload-picked" aria-label="Files to attach">{files.map((x, i) => <li key={`${x.name}-${i}`}><strong>{x.name}</strong><small>{Math.ceil(x.size / 1024)} KB</small><ScanBadge scan={scan.of(x)} /></li>)}</ul>}
+            </div>
+          )}
           <div className="case-decision-form">
-          {decision === "approve" && <form className="decision-card" onSubmit={(e) => { e.preventDefault(); void run("approve", { closure_reason: closure, public_message: pub }); }}>
+          {decision === "approve" && <form className="decision-card" onSubmit={(e) => { e.preventDefault(); void decide("approve", { closure_reason: closure, public_message: pub }); }}>
             <h4><Icon name="check" size={16} />Accept and close</h4>
             <Field label="Closure reason" required error={f("closure_reason")}><textarea required rows={3} placeholder="Summarize why this complaint is being closed" value={closure} onChange={(e) => setClosure(e.target.value)} /></Field>
             <Field label="Message to complainant (optional)"><textarea rows={3} placeholder="Add a message for the complainant, if needed" value={pub} onChange={(e) => setPub(e.target.value)} /></Field>
-            <button type="submit" className="btn" disabled={busy}><Icon name="check" />Accept and close</button>
+            <button type="submit" className="btn" disabled={busy || attachBlocked}><Icon name="check" />Accept and close</button>
           </form>}
           {p.send_to_management && decision === "supervisor" && (
-            <form className="decision-card" onSubmit={(e) => { e.preventDefault(); void run("send-to-management", { note }); }}>
+            <form className="decision-card" onSubmit={(e) => { e.preventDefault(); void decide("send-to-management", { note }); }}>
               <h4><Icon name="send" size={16} />Send to Supervisor</h4>
               <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything they should look at" /></Field>
-              <button type="submit" className="btn secondary" disabled={busy}><Icon name="send" />Send to Supervisor</button>
+              <button type="submit" className="btn secondary" disabled={busy || attachBlocked}><Icon name="send" />Send to Supervisor</button>
             </form>
           )}
-          {p.reject && decision === "return" && <form className="decision-card" onSubmit={(e) => { e.preventDefault(); void run("reject", { reason }); }}>
+          {p.reject && decision === "return" && <form className="decision-card" onSubmit={(e) => { e.preventDefault(); void decide("reject", { reason }); }}>
             <h4><Icon name="refresh" size={16} />Return to officer</h4>
             <Field label="What must be done?" required error={f("reason")}><textarea required rows={3} placeholder="Describe what needs to be checked or completed" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-            <button type="submit" className="btn secondary" disabled={busy}><Icon name="refresh" />Return to officer</button>
+            <button type="submit" className="btn secondary" disabled={busy || attachBlocked}><Icon name="refresh" />Return to officer</button>
           </form>}
           </div>
         </>
@@ -371,51 +406,6 @@ function ReturnedByManagement({ c, onDone }: { c: ComplaintDetail; onDone: () =>
   );
 }
 
-function Messages({ c, onDone }: { c: ComplaintDetail; onDone: () => void }) {
-  const p = c.permissions;
-  const { busy, err, run, f } = useDo(c, onDone);
-  const [kind, setKind] = useState<"public-message" | "internal-note">("internal-note");
-  const [body, setBody] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const can = p.message || p.note;
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const fd = new FormData();
-    fd.append("body", body);
-    files.forEach((x) => fd.append("files", x));
-    if (await run(kind, fd)) { setBody(""); setFiles([]); }
-  }
-  return (
-    <Block icon="mail" title="Messages and notes">
-      <ol className="timeline">
-        {c.messages.map((m) => (
-          <li key={m.id}><span className="dot" aria-hidden="true"><Icon name={m.visibility === "public" ? "mail" : "lock"} size={14} /></span>
-            <div className="what"><strong>{m.author_name}</strong> <span className={`badge ${m.visibility === "public" ? "" : "warn"}`}>{m.visibility === "public" ? "Shown to complainant" : "Internal only"}</span>{m.kind === "info_request" && <span className="badge warn" style={{ marginLeft: 6 }}>Information request</span>}</div>
-            <div className="when">{new Date(m.created_at).toLocaleString()}</div>
-            <div style={{ whiteSpace: "pre-wrap" }}>{m.body}</div>
-            {m.attachments.map((a) => <div key={a.id}><FileLink href={`/api/complaints/${c.id}/attachments/${a.id}/`} name={a.original_name} icon /></div>)}
-          </li>
-        ))}
-        {c.messages.length === 0 && <li className="muted">No messages yet.</li>}
-      </ol>
-      {can && (
-        <form onSubmit={send}>
-          <Err e={err} />
-          <div className="row">
-            <Field label="Type"><select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-              <option value="internal-note">Internal note (never shown to the public)</option>
-              {p.message && <option value="public-message">Public message (shown to the complainant)</option>}
-            </select></Field>
-          </div>
-          <Field label="Message" required error={f("body")}><textarea required rows={3} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
-          <Field label="Attachments"><input type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></Field>
-          <button type="submit" className="btn" disabled={busy}><Icon name="send" />{kind === "public-message" ? "Send" : "Save note"}</button>
-        </form>
-      )}
-    </Block>
-  );
-}
-
 function Stakeholder({ c, onDone }: { c: ComplaintDetail; onDone: () => void }) {
   const { busy, err, run, f } = useDo(c, onDone);
   const [msg, setMsg] = useState("");
@@ -445,12 +435,11 @@ export function CaseActions({ c, onDone }: { c: ComplaintDetail; onDone: () => v
     ...(hasDecision ? [{ key: "decision", label: "Next action" }] : []),
     ...(showInv ? [{ key: "investigation", label: "Investigation" }] : []),
     ...(showTriage ? [{ key: "assignment", label: "Assignment" }] : []),
-    { key: "messages", label: `Messages${c.messages.length ? ` (${c.messages.length})` : ""}` },
     ...(p.stakeholder_review ? [{ key: "provider", label: "Provider notice" }] : []),
   ];
-  const [selected, setSelected] = useState(tabs[0].key);
-  const active = tabs.some((tab) => tab.key === selected) ? selected : tabs[0].key;
-  if (!meta) return null;
+  const [selected, setSelected] = useState(tabs[0]?.key ?? "");
+  const active = tabs.some((tab) => tab.key === selected) ? selected : tabs[0]?.key ?? "";
+  if (!meta || tabs.length === 0) return null;
   return (
     <div className="case-workspace">
       {(p.save_findings || p.assign) && <SimilarComplaints c={c} onDone={onDone} />}
@@ -467,7 +456,6 @@ export function CaseActions({ c, onDone }: { c: ComplaintDetail; onDone: () => v
         {!p.mgmt_approve && <ManagementTrail c={c} />}
       </div>}
       {showTriage && <div hidden={active !== "assignment"}><Triage c={c} meta={meta} onDone={onDone} /></div>}
-      <div hidden={active !== "messages"}><Messages c={c} onDone={onDone} /></div>
       {p.stakeholder_review && <div hidden={active !== "provider"}><Stakeholder c={c} onDone={onDone} /></div>}
     </div>
   );

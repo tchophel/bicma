@@ -546,6 +546,32 @@ class NdiWebhookView(APIView):
         return Response(status=status.HTTP_202_ACCEPTED)
 
 
+class NdiReturnView(APIView):
+    """Bhutan NDI deep-link auto-redirect: the wallet reopened our return page with a one-time response_code. The page posts it
+    here; the backend asks NDI whether the proof finished and fetches the verified result (the outcome is never decided in
+    the browser). The sign-in itself is then completed by NdiStatusView, exactly as for the QR code and webhook."""
+
+    authentication_classes = [CsrfOnlyAuthentication]
+    permission_classes = [AllowAny]
+    throttle_scope = "ndi_status"
+
+    def post(self, request):
+        from core import ndi, ndi_result
+        from core.models import NdiVerification
+        thread_id = request.session.get("ndi_thread", "")  # the thread this browser started; the code must belong to it
+        rec = NdiVerification.objects.filter(pk=thread_id).first() if thread_id else None
+        if rec is None:
+            return Response({"detail": "Unknown sign-in request."}, status=status.HTTP_404_NOT_FOUND)
+        if rec.status != "pending":  # the webhook got there first
+            return Response({"status": "stored" if rec.status == "verified" else rec.status})
+        code = str(request.data.get("response_code", "")).strip()[:200]
+        try:
+            outcome = ndi_result.confirm_return(thread_id, code)
+        except ndi.NDIError:
+            outcome = "pending"  # NDI not reachable just now: the page asks again, and the webhook may still arrive
+        return Response({"status": outcome})
+
+
 class NdiStatusView(APIView):
     """Bhutan NDI sign-in, step 2 (polled): once the wallet result has arrived, sign in the active user whose CID matches."""
 

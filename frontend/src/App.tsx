@@ -1,38 +1,48 @@
-import { FormBuilderPage } from "./pages/staff/FormBuilder";
 import { ConfirmProvider } from "./components/Confirm";
-import { PasswordRecovery } from "./pages/staff/PasswordRecovery";
+import { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { ToastProvider } from "./components/Toast";
-import { GlobalLoader } from "./components/Loader";
+import { GlobalLoader, Loader } from "./components/Loader";
 import { PublicLayout, StaffLayout } from "./components/Layout";
-import { Help } from "./pages/staff/Help";
 import { Home } from "./pages/public/Home";
-import { Submit, Submitted } from "./pages/public/Submit";
-import { Track } from "./pages/public/Track";
 import { NotFound } from "./pages/public/NotFound";
-import { Vdp } from "./pages/public/Vdp";
-import { Categories } from "./pages/staff/Categories";
-import { ComplaintView } from "./pages/staff/ComplaintView";
-import { Complaints } from "./pages/staff/Complaints";
-import { DashboardPage } from "./pages/staff/Dashboard";
-import { Divisions } from "./pages/staff/Divisions";
-import { Dzongkhags } from "./pages/staff/Dzongkhags";
 import { Login } from "./pages/staff/Login";
 import { NdiReturn } from "./pages/staff/NdiReturn";
 import { GoogleCallback } from "./pages/staff/GoogleCallback";
-import { Profile } from "./pages/staff/Profile";
-import { Register } from "./pages/staff/Register";
-import { SettingsPage } from "./pages/staff/Settings";
-import { WorkflowPage } from "./pages/staff/Workflow";
-import { Users } from "./pages/staff/Users";
-import { Reports } from "./pages/staff/Reports";
-import { Permissions } from "./pages/staff/Permissions";
-import { Uploads } from "./pages/staff/Uploads";
-import { Logs } from "./pages/staff/Logs";
-import { Roles } from "./pages/staff/MasterPage";
-import { CableTv } from "./pages/staff/CableTv";
-import { Channels, ClosureReasons, Gewogs, Languages, Outcomes, Priorities, ProviderTypes, Providers } from "./pages/staff/MasterPage";
+
+const FormBuilderPage = lazy(() => import("./pages/staff/FormBuilder").then((m) => ({ default: m.FormBuilderPage })));
+const PasswordRecovery = lazy(() => import("./pages/staff/PasswordRecovery").then((m) => ({ default: m.PasswordRecovery })));
+const Help = lazy(() => import("./pages/staff/Help").then((m) => ({ default: m.Help })));
+const Submit = lazy(() => import("./pages/public/Submit").then((m) => ({ default: m.Submit })));
+const Submitted = lazy(() => import("./pages/public/Submit").then((m) => ({ default: m.Submitted })));
+const Track = lazy(() => import("./pages/public/Track").then((m) => ({ default: m.Track })));
+const Vdp = lazy(() => import("./pages/public/Vdp").then((m) => ({ default: m.Vdp })));
+const Categories = lazy(() => import("./pages/staff/Categories").then((m) => ({ default: m.Categories })));
+const ComplaintView = lazy(() => import("./pages/staff/ComplaintView").then((m) => ({ default: m.ComplaintView })));
+const Complaints = lazy(() => import("./pages/staff/Complaints").then((m) => ({ default: m.Complaints })));
+const DashboardPage = lazy(() => import("./pages/staff/Dashboard").then((m) => ({ default: m.DashboardPage })));
+const Divisions = lazy(() => import("./pages/staff/Divisions").then((m) => ({ default: m.Divisions })));
+const Dzongkhags = lazy(() => import("./pages/staff/Dzongkhags").then((m) => ({ default: m.Dzongkhags })));
+const Profile = lazy(() => import("./pages/staff/Profile").then((m) => ({ default: m.Profile })));
+const Register = lazy(() => import("./pages/staff/Register").then((m) => ({ default: m.Register })));
+const SettingsPage = lazy(() => import("./pages/staff/Settings").then((m) => ({ default: m.SettingsPage })));
+const WorkflowPage = lazy(() => import("./pages/staff/Workflow").then((m) => ({ default: m.WorkflowPage })));
+const Users = lazy(() => import("./pages/staff/Users").then((m) => ({ default: m.Users })));
+const Reports = lazy(() => import("./pages/staff/Reports").then((m) => ({ default: m.Reports })));
+const Permissions = lazy(() => import("./pages/staff/Permissions").then((m) => ({ default: m.Permissions })));
+const Uploads = lazy(() => import("./pages/staff/Uploads").then((m) => ({ default: m.Uploads })));
+const Logs = lazy(() => import("./pages/staff/Logs").then((m) => ({ default: m.Logs })));
+const Roles = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.Roles })));
+const CableTv = lazy(() => import("./pages/staff/CableTv").then((m) => ({ default: m.CableTv })));
+const Channels = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.Channels })));
+const ClosureReasons = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.ClosureReasons })));
+const Gewogs = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.Gewogs })));
+const Languages = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.Languages })));
+const Outcomes = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.Outcomes })));
+const Priorities = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.Priorities })));
+const ProviderTypes = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.ProviderTypes })));
+const Providers = lazy(() => import("./pages/staff/MasterPage").then((m) => ({ default: m.Providers })));
 
 function AdminOnly({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
@@ -46,6 +56,7 @@ export default function App() {
     <AuthProvider>
       <GlobalLoader />
       <BrowserRouter>
+        <Suspense fallback={<Loader label="Loading" />}>
         <Routes>
           <Route element={<PublicLayout />}>
             <Route index element={<Home />} />
@@ -93,6 +104,7 @@ export default function App() {
             <Route path="audit" element={<Navigate to="/staff/logs?tab=audit" replace />} />
           </Route>
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
     </ConfirmProvider>

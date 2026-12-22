@@ -72,6 +72,9 @@ class ComplaintCreateSerializer(serializers.ModelSerializer):
         if draft:
             return self._tidy(attrs)
         errors = {}
+        det = attrs.get("details")
+        if isinstance(det, dict) and det.get("timeline") is not None and (not isinstance(det["timeline"], str) or len(det["timeline"]) > 200):
+            errors["details.timeline"] = "Enter at most 200 characters."
         day, at = attrs.get("incident_date"), attrs.get("incident_time")
         if at and not day:
             errors["incident_date"] = "Enter the date as well as the time."
@@ -386,7 +389,11 @@ class ComplaintDetailSerializer(ComplaintListSerializer):
 
     def get_details_display(self, obj):
         spec = formspecs.spec_for(obj.category)
-        return (formspecs.label_details(spec, obj.details) if spec else []) + formspecs.label_custom(obj.category, obj.details)
+        out = (formspecs.label_details(spec, obj.details) if spec else []) + formspecs.label_custom(obj.category, obj.details)
+        timeline = str((obj.details or {}).get("timeline") or "").strip() if isinstance(obj.details, dict) else ""
+        if timeline:  # asked on every division's form: how long the problem has been occurring
+            out.append({"label": "Timeline", "value": timeline})
+        return out
 
     def get_form_division(self, obj):
         spec = formspecs.spec_for(obj.category)

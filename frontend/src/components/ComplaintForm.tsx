@@ -181,7 +181,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
     if (opts.draft) fd.append("draft", "true");
     if (opts.confirmDuplicate) fd.append("confirm_duplicate", "true");
     files.forEach((f) => fd.append("files", f));
-    if (spec || (cat?.extra_fields?.length ?? 0) > 0) fd.append("details", JSON.stringify(det));
+    if (spec || (cat?.extra_fields?.length ?? 0) > 0 || det.timeline) fd.append("details", JSON.stringify(det));
     if (spec) {
       for (const [slot, list] of Object.entries(slotFiles)) list.forEach((f) => fd.append(`doc__${slot}`, f));
     }
@@ -217,6 +217,11 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
   // "When did it happen?": the date and the time together; stored as the incident date and incident time
   const localNow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
   const localToday = localNow.slice(0, 10), localTime = localNow.slice(11, 16);
+  const timelineField = (
+    <Field label="Timeline" error={f("details.timeline")} hint="How long has the problem been occurring? (e.g. 3 days, since March, about 2 weeks)">
+      <input maxLength={200} value={(det.timeline as string) ?? ""} onChange={(e) => setDet((d) => ({ ...d, timeline: e.target.value }))} />
+    </Field>
+  );
   const whenField = (
     <Field label="When did it happen?" error={f("incident_date") || f("incident_time")} hint="Optional. The date and the time together.">
       <div className="when-pair">
@@ -430,6 +435,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
                   <div className="complaint-block-grid">
                     {spec.description && <Field label={spec.description.label} required={spec.description.required} error={f("description")}><textarea required={spec.description.required} rows={5} value={v.description as string} onChange={set("description")} /></Field>}
                     {whenField}
+                    {timelineField}
                   </div>
                 </div>
                 {similarNotice}
@@ -554,6 +560,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
                 {extraQuestions}
                 <Field label="Complaint description" required error={f("description")} hint="Detailed description of the complaint."><textarea required rows={6} placeholder={t("Describe what happened and any steps you have already taken.", "Record what the complainant reported.")} value={v.description as string} onChange={set("description")} /></Field>
                 {whenField}
+                {timelineField}
               </>
             )}
       <div className="supporting-documents">
