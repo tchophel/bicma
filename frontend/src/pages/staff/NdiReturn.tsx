@@ -62,6 +62,9 @@ function NdiReturnInner() {
           if (!alive) return;
           if (c.elsewhere) {  // this browser did not start the sign-in (iPhone Safari): show the outcome, never sign in here
             if (c.status === "pending") { if (Date.now() > until) setMessage(BACK_HINT); else window.setTimeout(poll, 2000); return; }
+            // Not necessarily another browser: a second tab here may have finished the sign-in first. If so, just go in.
+            try { const me = await api<User>("/auth/me/"); if (alive && me) { await acceptUser(me); navigate("/staff", { replace: true }); return; } } catch { /* not signed in */ }
+            if (!alive) return;
             code.current = "";
             setMessage(c.detail || BACK_HINT);
             if (c.status !== "elsewhere") void ndiAlert(c.status as Poll["status"], c.detail);
