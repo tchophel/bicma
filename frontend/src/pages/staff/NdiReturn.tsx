@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, ApiError } from "../../api";
+import { api, ApiError, ensureCsrf } from "../../api";
 import { useAuth } from "../../auth";
 import { Loader } from "../../components/Loader";
 import { ndiAlert } from "../../alert";
@@ -41,7 +41,9 @@ function NdiReturnInner() {
     const until = Date.now() + 120_000;
     const poll = async () => {
       try {
-        if (code.current) {  // ask the backend to confirm the proof with NDI and fetch the verified result
+        if (code.current) {  // a fresh browser (e.g. Safari after starting in Chrome) has no CSRF cookie yet
+          if (!document.cookie.includes("csrftoken=")) await ensureCsrf();
+          // ask the backend to confirm the proof with NDI and fetch the verified result
           const c = await api<{ status: string }>("/auth/ndi/return/", { json: { response_code: code.current } });
           if (!alive) return;
           if (c.status !== "pending") code.current = "";  // the code is single-use: only repeat while NDI says it is not finished
@@ -57,7 +59,8 @@ function NdiReturnInner() {
         try { const me = await api<User>("/auth/me/"); if (alive && me) { sessionStorage.removeItem("ndi-pending"); await acceptUser(me); navigate("/staff", { replace: true }); return; } } catch { /* not signed in */ }
         if (!alive) return;
         const m = (x as ApiError).message || "";
-        setMessage(!m || m === "Unknown sign-in request." ? `This browser did not start the sign-in. ${BACK_HINT}` : m);
+        const noSession = [403, 404].includes((x as ApiError).status);  // 403 = no CSRF/session cookie, 404 = unknown sign-in: this browser did not start it
+        setMessage(!m || noSession ? `This browser did not start the sign-in. ${BACK_HINT}` : m);
         return;
       }
       if (Date.now() > until) { setMessage("This sign-in request has expired."); return; }
