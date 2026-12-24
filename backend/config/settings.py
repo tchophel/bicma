@@ -104,9 +104,13 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "core.pagination.StandardPagination",
     "PAGE_SIZE": 25,
-    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"public_submit": "10/hour", "track": "30/hour", "track_otp": "10/hour", "track_otp_verify": "40/hour", "login": "10/minute", "ndi_status": "240/minute", "captcha": "60/hour", "pw_reset": "10/hour", "pw_reset_verify": "40/hour", "cid_lookup": "20/hour", "upload_scan": "200/hour", "similar": "240/hour"},
+    "DEFAULT_THROTTLE_CLASSES": ["core.throttle.SharedScopedThrottle"],
+    "DEFAULT_THROTTLE_RATES": {"public_submit": "30/hour", "track": "30/hour", "track_otp": "10/hour", "track_otp_verify": "40/hour", "login": "10/minute", "ndi_status": "240/minute", "captcha": "180/hour", "pw_reset": "10/hour", "pw_reset_verify": "40/hour", "cid_lookup": "20/hour", "upload_scan": "200/hour", "similar": "240/hour"},
 }
+# Complaints accepted per CID, email address or phone number: (how many, within how many seconds). See complaints/views.py.
+PUBLIC_IDENTITY_QUOTAS = [(3, 600), (10, 86400)]
+PUBLIC_DUPLICATE_QUOTA = (3, 86400)  # the same text from anyone
+PUBLIC_VELOCITY_ALERT = (20, 3600)   # administrators are told once when public submissions pass this
 # Local development only: do not hit "Too many requests" while testing. Never on a deployed server (DJANGO_DEBUG=0) and never while
 # the test suite runs, because the tests check the real limits.
 if DEBUG and "test" not in sys.argv and os.environ.get("RELAX_THROTTLES", "1") == "1":

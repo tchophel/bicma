@@ -425,3 +425,10 @@ class ZapFinding(UUIDModel):
 
     class Meta:
         ordering = ["scan", "-updated_at"]
+
+
+class UsageCounter(models.Model):
+    """One rate-limit or one-time-use counter. See core/quota.py."""
+    key = models.CharField(max_length=100, primary_key=True)
+    count = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)

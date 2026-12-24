@@ -51,7 +51,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
   const [files, setFiles] = useState<File[]>([]);
   const [cidState, setCidState] = useState<"" | "loading" | "found" | "missing" | "unavailable">("");
   const [dups, setDups] = useState<{ id: string; reference: string; subject: string }[] | null>(null);
-  const [cap, setCap] = useState<{ token: string; svg: string } | null>(null);
+  const [cap, setCap] = useState<{ token: string; image: string } | null>(null);
   const [capAnswer, setCapAnswer] = useState("");
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [open, setOpen] = useState(false);
@@ -69,7 +69,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
     setCapAnswer("");
     setCap(null);
     setCaptchaError("");
-    api<{ token: string; svg: string }>("/public/captcha/").then(setCap).catch(() => setCaptchaError("Could not load the security image. Please select New image to try again."));
+    api<{ token: string; image: string }>("/public/captcha/").then(setCap).catch(() => setCaptchaError("Could not load the security image. Please select New image to try again."));
   }, []);
   useEffect(() => {
     if (verificationOpen) dialogRef.current?.showModal();
@@ -597,7 +597,7 @@ export function ComplaintForm({ offline, onDone, guide }: { offline: boolean; on
           </div>
           <p id="captcha-description" className="muted">Complete this check to submit your complaint.</p>
           <div className="captcha-row">
-            {cap ? <img className="captcha-img" alt="Verification characters" src={`data:image/svg+xml;utf8,${encodeURIComponent(cap.svg)}`} width={170} height={60} /> : <div className="captcha-img captcha-loading"><Loader size={40} block={false} label="Loading the image" /></div>}
+            {cap ? <img className="captcha-img" alt="Verification characters" src={cap.image} width={170} height={60} /> : <div className="captcha-img captcha-loading"><Loader size={40} block={false} label="Loading the image" /></div>}
             <button type="button" className="btn secondary" onClick={loadCaptcha} disabled={busy} aria-label="Get a new image"><Icon name="refresh" />New image</button>
             <label className="captcha-input">
               <span>Type the characters shown <span className="req" aria-hidden="true">*</span></span>

@@ -1,5 +1,8 @@
 import re
+import secrets
 
+from django.conf import settings
+from django.utils.crypto import salted_hmac
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef
 from django.http import FileResponse, Http404
@@ -14,7 +17,7 @@ from rest_framework.views import APIView
 
 from accounts.models import Division, Role, User, roles_with_base
 from accounts.perms import has_perm
-from core import audit, captcha
+from core import audit, captcha, quota
 from core.models import Category, Outcome, Priority
 from core import formspecs
 from core.pagination import ComplaintPagination
@@ -71,6 +74,39 @@ def _flat(data):
     return flat
 
 
+def _identity_wait(data):
+    """Limit complaints per CID, email and phone, whatever address they come from. Returns seconds to wait, 0 if allowed."""
+    identities = {"cid": str(data.get("cid") or "").strip(), "email": str(data.get("email") or "").strip().lower(),
+                  "phone": _digits(data.get("phone"))}
+    for kind, value in identities.items():
+        if not value:
+            continue
+        who = salted_hmac("bicma.identity", f"{kind}:{value}", algorithm="sha256").hexdigest()  # no personal data stored
+        for limit, seconds in settings.PUBLIC_IDENTITY_QUOTAS:
+            wait = quota.take(f"id:{seconds}:{who}", limit, seconds)
+            if wait:
+                return wait
+    return 0
+
+
+CAPTCHA_COOKIE = "captcha_bind"
+
+
+def _duplicate_wait(data):
+    """Refuse the same text over and over, whoever sends it. Very short texts are left alone."""
+    text = " ".join(f"{data.get('subject') or ''} {data.get('description') or ''} {data.get('details') or ''}".lower().split())
+    if len(text) < 30:
+        return 0
+    return quota.take("dup:" + salted_hmac("bicma.duplicate", text, algorithm="sha256").hexdigest(), *settings.PUBLIC_DUPLICATE_QUOTA)
+
+
+def _watch_velocity():
+    limit, seconds = settings.PUBLIC_VELOCITY_ALERT
+    if quota.take("velocity", limit, seconds) and not quota.take("velocity:alerted", 1, seconds):
+        admins = User.objects.filter(role__in=roles_with_base(Role.SUPER_ADMIN), is_active=True)
+        notify(admins, f"Unusual volume: more than {limit} complaints from the public form within an hour. Check for spam.", "/staff/complaints")
+
+
 class PublicSubmitView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -86,9 +122,17 @@ class PublicSubmitView(APIView):
         files = _files(request)
         _check_photos(formspecs.spec_for(ser.validated_data.get("category")), files)
         # Checked after field validation so a typo elsewhere does not burn the user's CAPTCHA.
-        if not captcha.verify(data.get("captcha_token"), data.get("captcha_answer")):
+        if not captcha.verify(data.get("captcha_token"), data.get("captcha_answer"), request.COOKIES.get(CAPTCHA_COOKIE, "")):
             return Response({"captcha_answer": ["The characters do not match. Please try again."]}, status=status.HTTP_400_BAD_REQUEST)
+        if _duplicate_wait(ser.validated_data):
+            return Response({"detail": "This complaint has already been received. Track it with the reference number you were given."},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS)
+        wait = _identity_wait(ser.validated_data)
+        if wait:
+            return Response({"detail": "Too many complaints have been sent with these contact details. Please try again later."},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": str(wait)})
         complaint = services.create_complaint(ser.validated_data, channel=Channel.PORTAL, request=request, attachments=files)
+        _watch_velocity()
         return Response({"reference": complaint.reference, **services.similar_summary_for(complaint)}, status=status.HTTP_201_CREATED)
 
 
@@ -190,8 +234,10 @@ class PublicCaptchaView(APIView):
     throttle_scope = "captcha"
 
     def get(self, request):
-        c = captcha.new_challenge()
-        response = Response({"token": c.token, "svg": c.svg})
+        binder = request.COOKIES.get(CAPTCHA_COOKIE) or secrets.token_urlsafe(18)  # kept, so two open tabs both work
+        c = captcha.new_challenge(binder)
+        response = Response({"token": c.token, "image": c.image})
+        response.set_cookie(CAPTCHA_COOKIE, binder, max_age=captcha.MAX_AGE, httponly=True, samesite="Strict", secure=not settings.DEBUG)
         response["Cache-Control"] = "no-store"
         return response
 
