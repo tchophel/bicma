@@ -1,4 +1,4 @@
-# Public door for the Bhutan NDI webhook. NDI's servers are on the internet and cannot reach bicma-cms.systems.gov.bt
+# Public door for the Bhutan NDI webhook. NDI's servers are on the internet and cannot reach test-bicma.systems.gov.bt
 # (private address), so this pod opens an outbound ngrok tunnel and forwards ONLY `POST /api/auth/ndi/webhook/` to cms-backend
 # (the backend still checks the NDI_WEBHOOK_TOKEN). Everything else answers 404.
 # Needs the secret:  kubectl create secret generic ngrok-auth -n bcs --from-literal=NGROK_AUTHTOKEN=<token>
@@ -14,7 +14,7 @@ data:
         limit_except POST { deny all; }
         client_max_body_size 1m;
         proxy_pass http://cms-backend:8000;
-        proxy_set_header Host bicma-cms.systems.gov.bt;
+        proxy_set_header Host test-bicma.systems.gov.bt;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_read_timeout 30s;

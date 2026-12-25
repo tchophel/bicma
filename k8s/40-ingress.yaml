@@ -7,7 +7,7 @@ metadata:
   annotations: { nginx.ingress.kubernetes.io/proxy-body-size: 40m }
 spec:
   ingressClassName: nginx
-  tls: [{ hosts: [bicma-cms.systems.gov.bt], secretName: systems-tls }]
+  tls: [{ hosts: [test-bicma.systems.gov.bt], secretName: systems-tls }]
   rules:
-    - host: bicma-cms.systems.gov.bt
+    - host: test-bicma.systems.gov.bt
       http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: cms-frontend, port: { number: 80 } } } }] }
