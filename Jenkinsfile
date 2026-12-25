@@ -7,7 +7,7 @@ pipeline {
     parameters {
         string(name: 'BRANCH', defaultValue: 'main', description: 'Branch to build')
         choice(name: 'ZAP_MODE', choices: ['baseline', 'full'], description: 'baseline = passive, safe on the live site. full = ACTIVE attack scan: use it only on staging.')
-        string(name: 'TARGET_URL', defaultValue: 'https://test-bicma.systems.gov.bt', description: 'Site that ZAP scans')
+        string(name: 'TARGET_URL', defaultValue: 'https://bicma-cms.systems.gov.bt', description: 'Site that ZAP scans')
         booleanParam(name: 'PUSH_IMAGES', defaultValue: true, description: 'Push the images to Harbor')
     }
 
@@ -173,7 +173,7 @@ pipeline {
             steps {
                 script {
                     def zapScript = (params.ZAP_MODE == 'full') ? 'zap-full-scan.py' : 'zap-baseline.py'
-                    if (params.ZAP_MODE == 'full' && params.TARGET_URL.contains('test-bicma.systems.gov.bt')) {
+                    if (params.ZAP_MODE == 'full' && params.TARGET_URL.contains('bicma-cms.systems.gov.bt')) {
                         echo 'WARNING: a full (active) scan is running against the live site. Use a staging address for this.'
                     }
                     def scanOutput = sh(script: """

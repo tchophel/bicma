@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import "../../styles/Vdp.css";
 
-const SITE = "test-bicma.systems.gov.bt";
+const SITE = "bicma-cms.systems.gov.bt";
 const CONTACT = "cirt@btcirt.bt";
 
 export function Vdp() {

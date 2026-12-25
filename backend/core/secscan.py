@@ -53,7 +53,7 @@ FIELDS = {
             ("ZAP_TEST_EMAIL", "Test account email (for signed-in scans)", False, ""), ("ZAP_TEST_PASSWORD", "Test account password", True, "")],
     "gitlab": [("GITLAB_URL", "GitLab address", False, "https://code.neyduetewa.gov.bt"), ("GITLAB_PROJECT", "GitLab project path (group/subgroup/name)", False, "govtech/fy-26-27/bicma-complaint-system/bicma"),
                ("GITLAB_TOKEN", "GitLab access token (read_api)", True, "")],
-    "k6": [("LOADTEST_TARGET", "Address to test (the site)", False, "https://test-bicma.systems.gov.bt"), ("LOADTEST_VUS", "Virtual users (1 to 20)", False, "5"),
+    "k6": [("LOADTEST_TARGET", "Address to test (the site)", False, "https://bicma-cms.systems.gov.bt"), ("LOADTEST_VUS", "Virtual users (1 to 20)", False, "5"),
            ("LOADTEST_DURATION", "Seconds to hold the load (10 to 300)", False, "60")],
     "headers": [("SITE_URL", "Public address of the site", False, "https://cms.example.bt")],
 }
