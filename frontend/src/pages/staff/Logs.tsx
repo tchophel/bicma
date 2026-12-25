@@ -87,7 +87,7 @@ function LogTable({ kind }: { kind: "api" | "email" | "sms" }) {
         <label><span>To</span><DateInput value={to} onChange={(e) => reset(() => setTo(e.target.value))} /></label>
       </div>
       {err && <p className="error" role="alert">{err}</p>}
-      {kind === "sms" && !loading && data?.count === 0 && <p className="notice"><Icon name="help" size={18} /> SMS is a later phase, so nothing has been sent yet. Messages will appear here once an SMS gateway is connected.</p>}
+      {kind === "sms" && !loading && data?.count === 0 && <p className="notice"><Icon name="help" size={18} /> No SMS has been sent. Messages appear here once SMS_API_URL is set and a complainant has no email address.</p>}
       <div className="table-wrap logs-table-scroll" role="region" aria-label="Log entries, scroll left and right to see all columns"><table>
         <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>

@@ -31,7 +31,7 @@ function stageOf(status: string): { index: number; end: "" | "ok" | "bad" } {  /
 
 /** The three steps to find a complaint, with the current one highlighted. */
 function TrackSteps({ at }: { at: 1 | 2 }) {
-  const steps = [{ icon: "search", text: "Enter your reference number or CID" }, { icon: "mail", text: "Enter the 6-digit code from your email" }, { icon: "check", text: "See your complaint's progress" }] as const;
+  const steps = [{ icon: "search", text: "Enter your reference number or CID" }, { icon: "mail", text: "Enter the 6-digit code we send you" }, { icon: "check", text: "See your complaint's progress" }] as const;
   return (
     <ol className="track-steps" aria-label="How to track a complaint">
       {steps.map((st, i) => (
@@ -214,7 +214,7 @@ export function Track() {
       <header className={`track-hero${!res ? " track-entry-hero" : ""}`}>
         <span className="track-eyebrow"><Icon name="search" size={16} />BICMA COMPLAINT PORTAL</span>
         <h1>Track a complaint</h1>
-        <p>{res ? "View your complaint’s status and progress." : step === "code" ? "Verify your email to securely view your complaint." : "Enter your reference number or CID. We will email a 6-digit code to the address on the complaint."}</p>
+        <p>{res ? "View your complaint’s status and progress." : step === "code" ? "Enter your code to securely view your complaint." : "Enter your reference number or CID. We will send a 6-digit code to the email address on the complaint, or by SMS if it has none."}</p>
       </header>
       {!res && (step === "id" ? (
         <form className="card track-search-card track-lookup-card" onSubmit={sendCode} aria-busy={busy} aria-labelledby="track-lookup-title">
@@ -223,7 +223,7 @@ export function Track() {
           <Field label="Reference number or CID" required hint="Find your reference in your confirmation email, or enter your 11-digit CID."><input required value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. 0009 or your 11-digit CID" autoComplete="off" spellCheck={false} aria-invalid={!!err} aria-describedby={err ? "track-error" : undefined} /></Field>
           {err && <p id="track-error" className="error" role="alert">{err}</p>}
           <button type="submit" className="btn track-lookup-submit" disabled={busy || !ref.trim()}><Icon name={busy ? "refresh" : "mail"} />{busy ? "Sending…" : "Send verification code"}<Icon name="right" size={17} /></button>
-          <div className="track-lookup-email"><Icon name="lock" size={18} /><p>We’ll email a 6-digit code to the address on your complaint before showing your details.</p></div>
+          <div className="track-lookup-email"><Icon name="lock" size={18} /><p>We’ll send a 6-digit code to the email on your complaint (or by SMS if there is none) before showing your details.</p></div>
           <p className="track-lookup-new">Need to raise a new issue? <Link to="/submit">Submit a complaint<Icon name="right" size={14} /></Link></p>
         </form>
       ) : (
@@ -231,8 +231,8 @@ export function Track() {
           <TrackSteps at={2} />
           <div className="track-code-heading">
             <span className="track-code-icon"><Icon name="mail" size={26} /></span>
-            <span className="tracking-eyebrow">STEP 2 OF 2 · EMAIL VERIFICATION</span>
-            <h2 id="track-code-title">Check your email</h2>
+            <span className="tracking-eyebrow">STEP 2 OF 2 · VERIFICATION</span>
+            <h2 id="track-code-title">Check your email or SMS</h2>
             <p>Enter the 6-digit code to view your complaint.</p>
           </div>
           <div className="track-code-reference"><span>Reference number or CID</span><strong>{ref}</strong></div>
@@ -244,7 +244,7 @@ export function Track() {
           {err && <p id="track-error" className="error" role="alert">{err}</p>}
           <button type="submit" className="btn track-code-confirm" disabled={busy || code.length !== 6}><Icon name={busy ? "refresh" : "check"} />{busy ? "Checking…" : "Confirm code"}</button>
           <div className="track-code-actions">
-            <p>Didn’t receive an email? Check your spam folder.</p>
+            <p>Didn’t receive it? Check your spam folder or your SMS messages.</p>
             <button type="button" className="track-code-link" disabled={busy} onClick={() => sendCode()}><Icon name="refresh" size={16} />Send a new code</button>
             <button type="button" className="track-code-link track-code-back" disabled={busy} onClick={startOver}><Icon name="left" size={16} />Change reference or CID</button>
           </div>

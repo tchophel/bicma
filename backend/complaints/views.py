@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 
 from accounts.models import Division, Role, User, roles_with_base
 from accounts.perms import has_perm
+from core import sms
 from core import audit, captcha, quota
 from core.models import Category, Outcome, Priority
 from core import formspecs
@@ -319,15 +320,18 @@ TRACK_OTP_MINUTES = 10
 TRACK_OTP_MAX_TRIES = 5
 TRACK_OTP_RESEND_SECONDS = 60
 TRACK_OTP_SENT = ("If we found a complaint for that reference number or CID, a 6-digit code has been sent to the email address "
-                  "on it. Check your inbox and spam folder. The code is valid for 10 minutes.")
+                  "on it, or by SMS if it has no email address. The code is valid for 10 minutes.")
 
 
 def _find_for_otp(identifier):
-    """The complaint a Track code is for: by reference, or (for an 11-digit CID) the latest one with an email."""
+    """The complaint a Track code is for: by reference, or (for an 11-digit CID) the latest one we can send it to."""
     ident = str(identifier or "").strip()
     qs = Complaint.objects.exclude(internal_status=S.DRAFT)
     if re.fullmatch(r"\d{11}", ident):
-        return qs.filter(cid=ident).exclude(email="").order_by("-created_at").first()
+        with_address = qs.filter(cid=ident).order_by("-created_at")
+        if sms.enabled():
+            return with_address.exclude(email="", phone="").first()
+        return with_address.exclude(email="").first()
     return qs.filter(reference=ident.upper()).first()
 
 
@@ -348,7 +352,7 @@ class PublicTrackOtpView(APIView):
         from core import logs
         from .models import TrackCode
         complaint = _find_for_otp(request.data.get("identifier"))
-        if complaint is not None and complaint.email:
+        if complaint is not None and services.complainant_address(complaint):
             prior = TrackCode.objects.filter(complaint=complaint).first()
             if prior and (timezone.now() - prior.created_at).total_seconds() < TRACK_OTP_RESEND_SECONDS:
                 return Response({"detail": TRACK_OTP_SENT})  # resend cooldown: keep the code already sent
@@ -356,6 +360,14 @@ class PublicTrackOtpView(APIView):
             TrackCode.objects.update_or_create(complaint=complaint, defaults={
                 "code_hash": make_password(code), "expires_at": timezone.now() + timedelta(minutes=TRACK_OTP_MINUTES), "attempts": 0})
             subject = "Your BICMA complaint tracking code"
+            if not complaint.email:
+                try:
+                    sms.send_sms(complaint.phone, f"BICMA code for complaint {complaint.reference}: {code}. Valid {TRACK_OTP_MINUTES} minutes. Never share it.",
+                                 kind="track_otp", reference=complaint.reference, secret=True)
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception("Track code SMS delivery failed")
+                return Response({"detail": TRACK_OTP_SENT})
             try:
                 send_mail(subject,
                           f"Your code to track complaint {complaint.reference} is:\n\n    {code}\n\nIt expires in {TRACK_OTP_MINUTES} minutes "
@@ -403,7 +415,10 @@ class PublicTrackOtpVerifyView(APIView):
         mine = [complaint]
         if complaint.cid:
             mine += list(Complaint.objects.exclude(internal_status=S.DRAFT).exclude(pk=complaint.pk)
-                         .filter(cid=complaint.cid, email__iexact=complaint.email).order_by("-created_at")[:20])
+                         .filter(cid=complaint.cid, email__iexact=complaint.email,
+                                 # a code sent by SMS only proves the phone number, so match on that too
+                                 **({} if complaint.email else {"phone": complaint.phone}))
+                         .order_by("-created_at")[:20])
         response = Response({"complaints": [{"reference": c.reference} for c in mine]})
         return services.remember_track_access(response, request, mine)  # a protected cookie, not a token the page has to carry
 

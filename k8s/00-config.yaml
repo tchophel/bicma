@@ -14,6 +14,11 @@ data:
   EMAIL_HOST: smtp.gmail.com
   EMAIL_PORT: "587"
   EMAIL_USE_TLS: "1"
+  # SMS to complainants who gave no email: put the gateway address in SMS_API_URL (empty = off). The backend POSTs JSON
+  # {"to": "<number>", "message": "<text>"}; change the two field names if the gateway expects others. A bearer token, if needed, is SMS_API_TOKEN in cms-secrets.
+  SMS_API_URL: ""
+  SMS_TO_FIELD: "to"
+  SMS_MESSAGE_FIELD: "message"
   BCRS_API_METHOD: GET
   BCRS_AUTH_HEADER: Authorization
   BCRS_API_URL: "https://staging-datahub-apim.tech.gov.bt/dcrc_citizen_details_api/1.0.0/citizendetails/{cid}"

@@ -52,6 +52,10 @@ services:
       ZAP_URL: ${ZAP_URL:-http://zap:8080}
       ZAP_TARGET: ${ZAP_TARGET:-}
       ZAP_API_KEY: ${ZAP_API_KEY:-change-me-zap-key}
+      SMS_API_URL: ${SMS_API_URL:-}
+      SMS_API_TOKEN: ${SMS_API_TOKEN:-}
+      SMS_TO_FIELD: ${SMS_TO_FIELD:-}
+      SMS_MESSAGE_FIELD: ${SMS_MESSAGE_FIELD:-}
       BCRS_API_URL: ${BCRS_API_URL:-}
       CLAMAV_HOST: ${CLAMAV_HOST:-}
       CLAMAV_REQUIRED: ${CLAMAV_REQUIRED:-0}
@@ -117,6 +121,10 @@ services:
       ZAP_URL: ${ZAP_URL:-http://zap:8080}
       ZAP_TARGET: ${ZAP_TARGET:-}
       ZAP_API_KEY: ${ZAP_API_KEY:-change-me-zap-key}
+      SMS_API_URL: ${SMS_API_URL:-}
+      SMS_API_TOKEN: ${SMS_API_TOKEN:-}
+      SMS_TO_FIELD: ${SMS_TO_FIELD:-}
+      SMS_MESSAGE_FIELD: ${SMS_MESSAGE_FIELD:-}
       BCRS_API_URL: ${BCRS_API_URL:-}
       BCRS_API_METHOD: ${BCRS_API_METHOD:-GET}
       BCRS_AUTH_HEADER: ${BCRS_AUTH_HEADER:-Authorization}

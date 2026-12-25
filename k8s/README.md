@@ -11,6 +11,7 @@
    - Bhutan NDI sign-in: **NDI_API_CLIENT_ID, NDI_API_CLIENT_SECRET, NDI_WEBHOOK_TOKEN** (any long random value; NDI sends it back in the Authorization header) (the NDI addresses are in 00-config.yaml, staging values: change them for production)
    - citizen registry (BCRS): BCRS_CLIENT_ID, BCRS_CLIENT_SECRET (or BCRS_API_TOKEN)
    - employee directory (ZESt): ZEST_CLIENT_ID, ZEST_CLIENT_SECRET (its address and token URL are in 00-config.yaml),
+   - SMS gateway token, if it needs one: SMS_API_TOKEN (the address is SMS_API_URL in 00-config.yaml)
    - optional: GITHUB_TOKEN, SONARQUBE_TOKEN, ZAP_API_KEY (the Security scan and Solve button can also take these in Settings)
 
    Example: `kubectl create secret generic cms-secrets -n bcs --from-literal=POSTGRES_PASSWORD=... --from-literal=FIELD_ENCRYPTION_KEY=... --from-literal=NDI_API_CLIENT_ID=... --from-literal=NDI_API_CLIENT_SECRET=... --from-literal=NDI_WEBHOOK_TOKEN=...` (add the other names the same way; never commit the values).

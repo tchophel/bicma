@@ -2,7 +2,7 @@ import base64
 from unittest import mock
 
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from core import captcha, quota
@@ -68,3 +68,43 @@ class BindingAndAbuseTests(TestCase):
             for _ in range(5):
                 _watch_velocity()
         self.assertEqual(Notification.objects.count(), 1)
+
+
+@override_settings(SMS_API_URL="http://sms.invalid/send")
+class SmsFallbackTests(TestCase):
+    """Complainants with no email address are reached by SMS."""
+
+    def complaint(self, **kw):
+        from .models import Complaint
+        return Complaint.objects.create(reference=kw.pop("reference"), subject="No signal", cid="11111111111", **kw)
+
+    def test_sms_only_without_email(self):
+        from . import services
+        from core.models import SmsLog, NotificationLog
+        with mock.patch("urllib.request.urlopen") as send:
+            send.return_value.__enter__.return_value.status = 200
+            c = self.complaint(reference="SMS-1", phone="17123456")
+            services.send_event(c, "acknowledgement", services.complainant_address(c))
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(NotificationLog.objects.get().status, "sent")
+            self.assertEqual(SmsLog.objects.get().recipient, "17123456")
+            with_email = self.complaint(reference="SMS-2", phone="17123456", email="a@example.com")
+            self.assertEqual(services.complainant_address(with_email), "a@example.com")
+
+    def test_tracking_code_by_sms_is_not_logged_and_opens_only_that_phone(self):
+        from core.models import SmsLog
+        mine = self.complaint(reference="SMS-3", phone="17123456")
+        other = self.complaint(reference="SMS-4", phone="17999999")
+        api = APIClient()
+        with mock.patch("urllib.request.urlopen") as send, mock.patch("secrets.randbelow", return_value=123456):
+            send.return_value.__enter__.return_value.status = 200
+            api.post("/api/public/track/otp/", {"identifier": mine.reference}, format="json")
+        self.assertEqual(SmsLog.objects.get().message, "")
+        opened = api.post("/api/public/track/otp/verify/", {"identifier": mine.reference, "code": "123456"}, format="json")
+        self.assertEqual([c["reference"] for c in opened.json()["complaints"]], [mine.reference])
+        self.assertNotIn(other.reference, str(opened.json()))
+
+    @override_settings(SMS_API_URL="")
+    def test_off_without_url(self):
+        from . import services
+        self.assertEqual(services.complainant_address(self.complaint(reference="SMS-5", phone="17123456")), "")

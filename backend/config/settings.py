@@ -153,6 +153,12 @@ BCRS_TOKEN_URL = os.environ.get("BCRS_TOKEN_URL", "")
 BCRS_CLIENT_ID = os.environ.get("BCRS_CLIENT_ID", "")
 BCRS_CLIENT_SECRET = os.environ.get("BCRS_CLIENT_SECRET", "")
 
+# SMS to complainants without an email address (core/sms.py). Empty URL = switched off.
+SMS_API_URL = os.environ.get("SMS_API_URL", "")
+SMS_API_TOKEN = os.environ.get("SMS_API_TOKEN", "")
+SMS_TO_FIELD = os.environ.get("SMS_TO_FIELD") or "to"
+SMS_MESSAGE_FIELD = os.environ.get("SMS_MESSAGE_FIELD") or "message"
+
 # Account recovery and persistent sign-in.
 REMEMBER_ME_AGE = 30 * 24 * 3600
 PASSWORD_RESET_TIMEOUT = 3600

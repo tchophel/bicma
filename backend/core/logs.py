@@ -4,7 +4,7 @@ import re
 
 from django.db import transaction
 
-from .models import ApiLog, EmailLog
+from .models import ApiLog, EmailLog, SmsLog
 
 log = logging.getLogger(__name__)
 
@@ -33,3 +33,12 @@ def email(kind, recipient, subject, ok, error="", reference="", notification=Non
                                 status="sent" if ok else "failed", error=error[:300], reference=reference[:40], notification=notification)
     except Exception:  # pragma: no cover
         log.exception("Could not write the email log")
+
+
+def sms(kind, recipient, message, ok, error="", reference=""):
+    try:
+        with transaction.atomic():
+            SmsLog.objects.create(kind=kind[:40], recipient=recipient[:30], message=message[:500],
+                                  status="sent" if ok else "failed", error=error[:300], reference=reference[:40])
+    except Exception:  # pragma: no cover
+        log.exception("Could not write the SMS log")

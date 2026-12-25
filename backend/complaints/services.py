@@ -2,6 +2,7 @@ import datetime as dt
 import logging
 
 from django.conf import settings
+from core import sms
 from core.email import send_mail
 from django.db import transaction
 from django.utils import timezone
@@ -221,14 +222,19 @@ def division_heads(division_id):
 def deliver(entry):
     from core import logs
     entry.attempts += 1
+    by_sms = "@" not in entry.recipient  # the recipient is a mobile number
     try:
-        send_mail(entry.subject, entry.body, settings.DEFAULT_FROM_EMAIL, [entry.recipient])
+        if by_sms:
+            sms.send_sms(entry.recipient, entry.body, kind=entry.event, reference=entry.complaint.reference)
+        else:
+            send_mail(entry.subject, entry.body, settings.DEFAULT_FROM_EMAIL, [entry.recipient])
         entry.status, entry.sent_at, entry.error = "sent", timezone.now(), ""
     except Exception as exc:  # delivery problems must never break the workflow
-        log.exception("Email delivery failed")
+        log.exception("Notification delivery failed")
         entry.status, entry.error = "failed", str(exc)[:300]
     entry.save()
-    logs.email(entry.event, entry.recipient, entry.subject, entry.status == "sent", entry.error, entry.complaint.reference, notification=entry)
+    if not by_sms:  # send_sms writes the SMS log itself
+        logs.email(entry.event, entry.recipient, entry.subject, entry.status == "sent", entry.error, entry.complaint.reference, notification=entry)
     return entry.status == "sent"
 
 
@@ -240,10 +246,17 @@ def send_event(complaint, event, recipient, message="", actor=None):
     subject, body = render_template(event, complaint, message)
     if subject is None:
         return None
+    if "@" not in recipient:  # SMS: a short text, not the email body
+        body = f"BICMA: {subject}. {tracking_url(complaint, with_token=(event == 'info_request'))}"
     entry = NotificationLog.objects.create(complaint=complaint, event=event, recipient=recipient, subject=subject, body=body)
     if not deliver(entry) and complaint.assigned_to:
-        notify([complaint.assigned_to], f"Email for {complaint.reference} could not be delivered; follow up with the complainant.", f"/staff/complaints/{complaint.pk}")
+        notify([complaint.assigned_to], f"{'Email' if '@' in recipient else 'SMS'} for {complaint.reference} could not be delivered; follow up with the complainant.", f"/staff/complaints/{complaint.pk}")
     return entry
+
+
+def complainant_address(complaint):
+    """Where the complainant is told about the case: their email, else their mobile number when SMS is switched on."""
+    return complaint.email or (complaint.phone if sms.enabled() else "")
 
 
 # ---------------------------------------------------------------- creation
@@ -302,7 +315,7 @@ def _on_registered(complaint, registered_by, request):
         if wf.enabled("triage"):  # officer first: the Division Head still confirms triage afterwards
             heads = User.objects.filter(role__in=roles_with_base(Role.FOCAL), is_active=True, division_id=complaint.division_id)
             notify(heads, f"New complaint {complaint.reference} went to {complaint.assigned_to.get_full_name() or complaint.assigned_to.email}; confirm triage", f"/staff/complaints/{complaint.pk}")
-        send_event(complaint, "acknowledgement", complaint.email)
+        send_event(complaint, "acknowledgement", complainant_address(complaint))
         _notify_admins_new(complaint, registered_by)
         return
     # triage queue alert for the division head(s)
@@ -312,7 +325,7 @@ def _on_registered(complaint, registered_by, request):
     if registered_by:
         heads = heads.exclude(pk=registered_by.pk)
     notify(heads, f"New complaint {complaint.reference} awaiting triage", f"/staff/complaints/{complaint.pk}")
-    send_event(complaint, "acknowledgement", complaint.email)
+    send_event(complaint, "acknowledgement", complainant_address(complaint))
     _notify_admins_new(complaint, registered_by)
 
 
@@ -412,7 +425,7 @@ def move(complaint, new_status, *, actor, reason="", request=None, public_messag
         if new_status in (S.SUBMITTED, S.RESOLVED, S.PENDING_APPROVAL, S.MANAGEMENT_REJECTED):
             event = None  # internal steps: the complainant hears nothing until the Division Head closes the case
         if event:
-            send_event(complaint, event, complaint.email, message=public_message or reason, actor=actor)
+            send_event(complaint, event, complainant_address(complaint), message=public_message or reason, actor=actor)
     return complaint
 
 
